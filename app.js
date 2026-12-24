@@ -2,7 +2,165 @@ const db = supabase.createClient('https://vdjpbjfmdqzpiohjvqxz.supabase.co', 'sb
 const $ = id => document.getElementById(id);
 const show = id => ['login', 'who', 'app'].forEach(x => $(x).hidden = x !== id);
 const fail = e => { $('msg').textContent = e ? 'Fehler: ' + e.message : ''; return !!e; };
-let me;
+let me, members = [], tasks = [], current, channel;
+const iso = d => d.toLocaleDateString('sv-SE');
+const de = d => new Date(d).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const nameOf = id => members.find(m => m.id === id)?.display_name;
+const who = t => t.assignee_type === 'both' ? 'Beide' : nameOf(t.assignee_member_id) || 'Nicht zugewiesen';
+const rank = { urgent: 0, normal: 1, low: 2 };
+
+function group(t) {
+  if (t.status === 'completed') return 'Erledigt';
+  if (!t.next_due_date) return t.suggested_due_date ? 'Termin bestätigen' : 'Ohne Termin';
+  const today = iso(new Date());
+  if (t.next_due_date < today) return 'Überfällig';
+  if (t.next_due_date === today) return 'Heute';
+  return t.next_due_date <= iso(new Date(Date.now() + 7 * 864e5)) ? 'Nächste 7 Tage' : 'Später';
+}
+function card(t) {
+  const g = group(t), c = el('div', '', 'card task' + (g === 'Überfällig' ? ' late' : ''));
+  const box = el('div');
+  box.append(el('strong', (t.priority === 'urgent' ? '❗ ' : '') + t.title),
+    el('small', [t.next_due_date ? 'Fällig ' + de(t.next_due_date) : t.suggested_due_date ? 'Vorschlag ' + de(t.suggested_due_date) : 'Ohne Termin', who(t)].join(' · ')),
+    el('small', t.last_completed_at ? 'Zuletzt ' + de(t.last_completed_at) + (nameOf(t.last_completed_by) ? ' von ' + nameOf(t.last_completed_by) : '') : 'Noch nie erledigt'));
+  box.onclick = () => openEdit(t);
+  c.append(box);
+  if (t.status === 'active') {
+    const side = el('div', '', 'side');
+    if (t.suggested_due_date) { const p = el('button', 'Termin', 'ghost'); p.onclick = () => openSuggest(t); side.append(p); }
+    const b = el('button', 'Erledigt'); b.onclick = () => openDone(t); side.append(b);
+    c.append(side);
+  }
+  return c;
+}
+const BLOCKS = { late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche' };
+let layout = Object.keys(BLOCKS).map(id => ({ id, on: true })), cats = [], done = [], cursor = new Date(), picked = iso(new Date()), weekly = false;
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const monday = d => addDays(d, -((d.getDay() + 6) % 7));
+
+function filtered() {
+  const q = $('search').value.toLowerCase(), p = $('fwho').value, c = $('fcat').value;
+  return tasks.filter(t => t.title.toLowerCase().includes(q) && (!c || t.category_id == c) &&
+    (!p || (p === 'none' ? t.assignee_type === 'unassigned' : t.assignee_type === 'both' || t.assignee_member_id === p)));
+}
+function dayButton(d, dim) {
+  const key = iso(d), b = el('button', String(d.getDate()), 'day' + (key === picked ? ' sel' : '') + (dim ? ' dim' : ''));
+  const due = tasks.some(t => t.status === 'active' && t.next_due_date === key);
+  const did = done.some(c => iso(new Date(c.completed_at)) === key);
+  b.append(el('i', (due ? '●' : '') + (did ? '✓' : ''), due && key < iso(new Date()) ? 'red' : ''));
+  b.onclick = () => { picked = key; renderCalendar(); go('calendar'); };
+  return b;
+}
+function weekRow(start) {
+  const g = el('div', '', 'grid');
+  for (let i = 0; i < 7; i++) g.append(dayButton(addDays(start, i)));
+  return g;
+}
+function renderCalendar() {
+  const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const start = monday(weekly ? cursor : first);
+  const count = weekly ? 7 : Math.ceil(((first.getDay() + 6) % 7 + new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate()) / 7) * 7;
+  $('month').textContent = cursor.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  $('mode').textContent = weekly ? 'Zur Monatsansicht' : 'Zur Wochenansicht';
+  const g = el('div', '', 'grid');
+  g.append(...['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => el('small', x)));
+  for (let i = 0; i < count; i++) { const d = addDays(start, i); g.append(dayButton(d, !weekly && d.getMonth() !== cursor.getMonth())); }
+  $('grid').replaceChildren(g);
+  const due = tasks.filter(t => t.status === 'active' && t.next_due_date === picked).map(card);
+  const did = done.filter(c => iso(new Date(c.completed_at)) === picked).map(c =>
+    el('div', '✓ ' + (tasks.find(t => t.id === c.task_id)?.title || 'Archivierte Aufgabe') + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben'), 'card'));
+  $('dayList').replaceChildren(el('h2', de(picked + 'T12:00')), ...(due.length + did.length ? [...due, ...did] : [el('div', 'Keine Einträge.', 'card')]));
+}
+function renderHome() {
+  $('open').textContent = tasks.filter(t => t.status === 'active').length;
+  $('due0').textContent = tasks.filter(t => group(t) === 'Heute').length;
+  const nodes = layout.filter(b => b.on).flatMap(b => {
+    if (b.id === 'cal') return [el('h2', BLOCKS.cal), weekRow(monday(new Date()))];
+    const items = tasks.filter(t => group(t) === BLOCKS[b.id]);
+    return items.length ? [el('h2', BLOCKS[b.id]), ...items.map(card)] : [];
+  });
+  $('today').replaceChildren(...nodes);
+}
+function renderLayout() {
+  $('layout').replaceChildren(...layout.map((b, i) => {
+    const r = el('div', '', 'row'), box = el('input'), label = el('span', BLOCKS[b.id]), up = el('button', '↑', 'ghost');
+    box.type = 'checkbox'; box.checked = b.on; box.setAttribute('aria-label', BLOCKS[b.id]);
+    box.onchange = () => { b.on = box.checked; saveLayout(); };
+    up.disabled = !i; up.onclick = () => { [layout[i - 1], layout[i]] = [layout[i], layout[i - 1]]; saveLayout(); };
+    r.append(box, label, up);
+    return r;
+  }));
+}
+async function saveLayout() {
+  renderLayout(); renderHome();
+  const { error } = await db.from('dashboard_layouts').upsert({ household_id: me.household_id, layout, updated_at: new Date().toISOString() });
+  fail(error);
+}
+function render(target, groups, source = tasks) {
+  const nodes = groups.flatMap(g => {
+    const items = source.filter(t => group(t) === g).sort((a, b) => (a.next_due_date || '').localeCompare(b.next_due_date || '') || rank[a.priority] - rank[b.priority]);
+    return items.length ? [el('h2', g), ...items.map(card)] : [];
+  });
+  $(target).replaceChildren(...(nodes.length ? nodes : [el('div', 'Nichts offen.', 'card')]));
+}
+function options(select, list, value) {
+  $(select).replaceChildren(...list.map(([v, l]) => new Option(l, v)));
+  $(select).value = value;
+}
+async function openEdit(t) {
+  current = t;
+  $('head').textContent = t ? 'Aufgabe bearbeiten' : 'Neue Aufgabe';
+  $('title').value = t?.title || '';
+  $('cat').value = t?.category_id || '';
+  $('type').value = t?.task_type || 'recurring';
+  $('prio').value = t?.priority || 'normal';
+  options('assignee', [['', 'Nicht zugewiesen'], ['both', 'Beide'], ...members.map(m => [m.id, m.display_name])],
+    t?.assignee_type === 'both' ? 'both' : t?.assignee_member_id || '');
+  $('days').value = t?.interval_days || '';
+  $('due').value = t?.next_due_date || '';
+  $('archive').hidden = !t;
+  $('history').replaceChildren();
+  $('edit').showModal();
+  if (!t) return;
+  const [c, d] = await Promise.all([
+    db.from('task_completions').select('*').eq('task_id', t.id),
+    db.from('task_due_date_events').select('*').eq('task_id', t.id).neq('source', 'completion')
+  ]);
+  if (fail(c.error || d.error) || current !== t) return;
+  const rows = [
+    ...c.data.map(x => [x.completed_at, 'Erledigt von ' + (nameOf(x.completed_by) || 'nicht angegeben')]),
+    ...d.data.map(x => [x.created_at, (x.source === 'manual' ? 'Termin manuell: ' : 'Vorschlag bestätigt: ') + (x.old_due ? de(x.old_due) : 'ohne') + ' → ' + (x.new_due ? de(x.new_due) : 'ohne')])
+  ].sort((a, b) => b[0].localeCompare(a[0]));
+  $('history').replaceChildren(el('h2', 'Verlauf'), ...rows.map(r => el('small', de(r[0]) + ' · ' + r[1])));
+}
+function openDone(t) {
+  current = t;
+  $('doneTitle').textContent = t.title;
+  options('doer', [['', 'Bitte wählen'], ...members.map(m => [m.id, m.display_name]), ['none', 'Nicht angeben']], '');
+  $('done').showModal();
+}
+function openSuggest(t) {
+  current = t;
+  $('why').textContent = t.title + ': Vorschlag aus letzter Erledigung plus ' + t.interval_days + ' Tage.';
+  $('sdate').value = t.suggested_due_date;
+  $('suggest').showModal();
+}
+function renderList() { render('list', ['Überfällig', 'Heute', 'Nächste 7 Tage', 'Termin bestätigen', 'Später', 'Ohne Termin', 'Erledigt'], filtered()); }
+function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); }
+async function loadTasks() {
+  const [t, c, l] = await Promise.all([
+    db.from('tasks').select('*').neq('status', 'archived').order('next_due_date'),
+    db.from('task_completions').select('*').order('completed_at', { ascending: false }).limit(1000),
+    db.from('dashboard_layouts').select('layout')
+  ]);
+  if (fail(t.error || c.error || l.error)) return false;
+  tasks = t.data; done = c.data;
+  const saved = l.data[0]?.layout || [];
+  if (saved.length) layout = [...saved.filter(x => BLOCKS[x.id]), ...layout.filter(x => !saved.some(y => y.id === x.id))];
+  renderAll();
+  return true;
+}
 
 function go(tab) {
   document.querySelectorAll('[data-tab]').forEach(s => s.hidden = s.dataset.tab !== tab);
@@ -19,6 +177,7 @@ async function load() {
     db.from('household_members').select('*').order('created_at')
   ]);
   if (fail(h.error || m.error)) return;
+  members = m.data;
   me = m.data.find(x => x.user_id === session.user.id);
   if (!me.name_chosen) return show('who');
   const hour = new Date().getHours();
@@ -26,6 +185,15 @@ async function load() {
   $('house').textContent = h.data.name;
   $('date').textContent = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   $('members').textContent = 'Im Haushalt: ' + m.data.map(x => x.display_name).join(', ');
+  const k = await db.from('categories').select('*').order('id');
+  if (fail(k.error)) return;
+  cats = k.data;
+  const list = cats.map(c => [c.id, c.name]);
+  options('cat', [['', 'Keine'], ...list], '');
+  options('fcat', [['', 'Alle Kategorien'], ...list], $('fcat').value);
+  options('fwho', [['', 'Alle Personen'], ...members.map(m => [m.id, m.display_name]), ['none', 'Nicht zugewiesen']], $('fwho').value);
+  if (!await loadTasks()) return;
+  channel ||= db.channel('tasks').on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, loadTasks).subscribe();
   show('app');
 }
 
@@ -44,5 +212,54 @@ $('who').onsubmit = async e => {
 $('rename').onclick = () => { $('nick').value = me.display_name; show('who'); };
 $('logout').onclick = async () => { await db.auth.signOut(); go('home'); load(); };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+const close = id => { $(id).close(); return loadTasks(); };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+$('search').oninput = renderList;
+$('fwho').onchange = $('fcat').onchange = renderList;
+const move = n => { cursor = weekly ? addDays(cursor, 7 * n) : new Date(cursor.getFullYear(), cursor.getMonth() + n, 1); picked = iso(cursor); renderCalendar(); };
+$('prev').onclick = () => move(-1);
+$('next').onclick = () => move(1);
+$('mode').onclick = () => { weekly = !weekly; cursor = new Date(picked + 'T12:00'); renderCalendar(); };
+$('new').onclick = () => openEdit(null);
+$('edit').firstElementChild.onsubmit = async e => {
+  e.preventDefault();
+  const a = $('assignee').value, due = $('due').value || null;
+  const row = { title: $('title').value.trim(), category_id: Number($('cat').value) || null, task_type: $('type').value,
+    priority: $('prio').value, interval_days: Number($('days').value) || null,
+    assignee_type: a === 'both' ? 'both' : a ? 'one' : 'unassigned', assignee_member_id: a && a !== 'both' ? a : null };
+  if (!row.title) return;
+  const res = current
+    ? await db.from('tasks').update(row).eq('id', current.id)
+    : await db.from('tasks').insert({ ...row, household_id: me.household_id, next_due_date: due });
+  if (fail(res.error)) return $('edit').close();
+  if (current && due !== current.next_due_date) {
+    const r = await db.rpc('set_due_date', { p_task: current.id, p_date: due, p_source: 'manual' });
+    fail(r.error);
+  }
+  close('edit');
+};
+$('archive').onclick = async () => {
+  if (!confirm('Aufgabe archivieren? Der Verlauf bleibt erhalten.')) return;
+  const { error } = await db.from('tasks').update({ status: 'archived' }).eq('id', current.id);
+  if (!fail(error)) close('edit');
+};
+$('done').firstElementChild.onsubmit = async e => {
+  e.preventDefault();
+  const id = current.id, p = $('doer').value;
+  const { error } = await db.rpc('complete_task', { p_task: id, p_member: p === 'none' ? null : p });
+  $('done').close();
+  if (fail(error)) return;
+  await loadTasks();
+  const t = tasks.find(x => x.id === id);
+  if (t?.suggested_due_date) openSuggest(t);
+};
+$('suggest').firstElementChild.onsubmit = async e => {
+  e.preventDefault();
+  const d = $('sdate').value;
+  const { error } = await db.rpc('set_due_date', { p_task: current.id, p_date: d, p_source: d === current.suggested_due_date ? 'suggestion_accepted' : 'manual' });
+  $('suggest').close();
+  if (!fail(error)) loadTasks();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) load(); });
 go('home');
 load();

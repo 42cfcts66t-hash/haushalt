@@ -19,3 +19,33 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);p
 nav button{flex:1;background:none;color:var(--mut);font-size:.7rem;font-weight:500;padding:4px 0}
 nav span{display:block;font-size:1.4rem;line-height:1.2}
 nav button.on{color:var(--acc)}
+h2{font-size:1.05rem;margin:20px 0 0}
+#new{width:100%}
+.task{display:flex;gap:12px;align-items:center;margin:10px 0;padding:14px}
+.task>div:first-child{flex:1;min-width:0}
+small{display:block;color:var(--mut);font-size:.82rem}
+.late{border-left:5px solid var(--err)}
+.side{display:grid;gap:6px}
+.side button{padding:9px 12px;font-size:.9rem}
+button.ghost{background:none;color:var(--acc);border:1px solid var(--acc)}
+select{font:inherit;padding:13px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--mut)}
+label{display:grid;gap:4px;color:var(--mut)}
+dialog{width:min(94vw,520px);max-height:88vh;border:0;border-radius:20px;background:var(--bg);color:var(--ink);padding:18px}
+dialog::backdrop{background:#0007}
+dialog form{margin:0}
+input,select{width:100%;min-width:0}
+
+.tiles,.row{display:flex;gap:10px;align-items:center;margin:10px 0}
+.tiles{align-items:stretch}
+.tiles .card{flex:1;margin:0}
+.tiles b{display:block;font-size:2rem;color:var(--acc)}
+#search{margin-top:10px}
+#month{flex:1;text-align:center}
+.row span{flex:1}
+.row input[type=checkbox]{width:22px;height:22px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin:8px 0}
+button.day{background:var(--card);color:var(--ink);padding:6px 0;font-weight:500}
+button.day.sel{background:var(--acc);color:var(--on)}
+button.day.dim{opacity:.4}
+.day i{display:block;font-style:normal;font-size:.65rem;height:1em}
+.day i.red{color:var(--err)}

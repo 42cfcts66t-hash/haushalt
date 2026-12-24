@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
 <title>Haushalt</title>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <main>
@@ -27,14 +27,15 @@
       <p class="sub" id="house"></p>
       <h1 id="hello"></h1>
       <p class="sub" id="date"></p>
-      <div class="card">Deine Aufgaben erscheinen hier im nächsten Schritt.</div>
+      <div class="tiles"><div class="card"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><div id="today"></div>
     </section>
-    <section data-tab="tasks" hidden><h1>Aufgaben</h1><div class="card">Kommt in Schritt 1b.</div></section>
-    <section data-tab="calendar" hidden><h1>Kalender</h1><div class="card">Kommt in Schritt 1c.</div></section>
+    <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
+    <section data-tab="calendar" hidden><h1>Kalender</h1><div class="row"><button id="prev" class="ghost">‹</button><strong id="month"></strong><button id="next" class="ghost">›</button></div><button id="mode" class="quiet"></button><div id="grid"></div><div id="dayList"></div></section>
     <section data-tab="ai" hidden><h1>KI-Assistent</h1><div class="card">Kommt in Phase 2.</div></section>
     <section data-tab="settings" hidden>
       <h1>Einstellungen</h1>
       <div class="card" id="members"></div>
+      <div class="card"><strong>Übersicht anpassen</strong><small>Gilt für euch beide</small><div id="layout"></div></div>
       <button id="rename">Namen ändern</button>
       <button id="logout" class="quiet">Abmelden</button>
     </section>
@@ -46,8 +47,35 @@
       <button data-go="settings"><span>⚙</span>Mehr</button>
     </nav>
   </div>
+<dialog id="edit"><form>
+<h2 id="head"></h2>
+<input id="title" placeholder="Was ist zu tun?" required>
+<label>Kategorie<select id="cat"></select></label>
+<label>Art<select id="type"><option value="recurring">Wiederkehrend</option><option value="one_time">Einmalig</option><option value="seasonal">Saisonal</option><option value="on_demand">Bei Bedarf</option></select></label>
+<label>Priorität<select id="prio"><option value="low">Niedrig</option><option value="normal">Normal</option><option value="urgent">Dringend</option></select></label>
+<label>Zuständig<select id="assignee"></select></label>
+<label>Intervall in Tagen (optional)<input id="days" type="number" min="1" inputmode="numeric"></label>
+<label>Fällig am (optional)<input id="due" type="date"></label>
+<button>Speichern</button>
+<button type="button" class="quiet" data-close>Abbrechen</button>
+<button type="button" class="quiet" id="archive">Aufgabe archivieren</button>
+<div id="history"></div>
+</form></dialog>
+<dialog id="done"><form>
+<h2 id="doneTitle"></h2>
+<label>Wer hat es erledigt?<select id="doer" required></select></label>
+<button>Als erledigt speichern</button>
+<button type="button" class="quiet" data-close>Abbrechen</button>
+</form></dialog>
+<dialog id="suggest"><form>
+<h2>Nächster Termin</h2>
+<p id="why"></p>
+<input id="sdate" type="date" required>
+<button>Bestätigen</button>
+<button type="button" class="quiet" data-close>Später entscheiden</button>
+</form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
