@@ -34,7 +34,7 @@ function card(t) {
   }
   return c;
 }
-const BLOCKS = { late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche' };
+const BLOCKS = { late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
 let layout = Object.keys(BLOCKS).map(id => ({ id, on: true })), cats = [], done = [], cursor = new Date(), picked = iso(new Date()), weekly = false;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const monday = d => addDays(d, -((d.getDay() + 6) % 7));
@@ -77,6 +77,11 @@ function renderHome() {
   $('due0').textContent = tasks.filter(t => group(t) === 'Heute').length;
   const nodes = layout.filter(b => b.on).flatMap(b => {
     if (b.id === 'cal') return [el('h2', BLOCKS.cal), weekRow(monday(new Date()))];
+    if (b.id === 'stats') {
+      const c = el('button', 'Statistik ansehen', 'ghost');
+      c.onclick = () => { go('stats'); renderStats(); };
+      return [el('h2', BLOCKS.stats), c];
+    }
     const items = tasks.filter(t => group(t) === BLOCKS[b.id]);
     return items.length ? [el('h2', BLOCKS[b.id]), ...items.map(card)] : [];
   });
@@ -146,8 +151,60 @@ function openSuggest(t) {
   $('sdate').value = t.suggested_due_date;
   $('suggest').showModal();
 }
+let library = [], dismissed = [];
+async function loadLibrary() {
+  const [l, d] = await Promise.all([db.from('library_tasks').select('*').order('id'), db.from('library_dismissals').select('library_id')]);
+  if (fail(l.error || d.error)) return;
+  library = l.data; dismissed = d.data.map(x => x.library_id);
+  renderLibrary();
+}
+function renderLibrary() {
+  const q = $('lsearch').value.toLowerCase();
+  const open = library.filter(x => !dismissed.includes(x.id) && x.title.toLowerCase().includes(q) && !tasks.some(t => t.library_id === x.id));
+  $('lib').replaceChildren(...cats.flatMap(c => {
+    const items = open.filter(x => x.category_id === c.id);
+    return items.length ? [el('h2', c.name), ...items.map(x => {
+      const box = el('div', '', 'card task'), text = el('div'), add = el('button', 'Aktivieren'), no = el('button', '✕', 'ghost');
+      text.append(el('strong', x.title), el('small', x.description + (x.interval_days ? ' · alle ' + x.interval_days + ' Tage' : ' · bei Bedarf')));
+      add.onclick = async () => {
+        add.disabled = true;
+        const { error } = await db.from('tasks').insert({ household_id: me.household_id, library_id: x.id, title: x.title, description: x.description,
+          category_id: x.category_id, task_type: x.task_type, interval_days: x.interval_days });
+        if (fail(error)) return;
+        await loadTasks();
+      };
+      no.setAttribute('aria-label', 'Ausblenden');
+      no.onclick = async () => {
+        const { error } = await db.from('library_dismissals').insert({ household_id: me.household_id, library_id: x.id });
+        if (!fail(error)) { dismissed.push(x.id); renderLibrary(); }
+      };
+      box.append(text, add, no);
+      return box;
+    })] : [];
+  }));
+}
+function renderStats() {
+  const now = new Date(), month = d => d.getFullYear() * 12 + d.getMonth();
+  const inMonth = n => done.filter(c => month(new Date(c.completed_at)) === month(now) - n);
+  const people = [...members.map(m => [m.id, m.display_name]), [null, 'Nicht angegeben']];
+  const shares = list => people.map(([id, name]) => {
+    const n = list.filter(c => c.completed_by === id).length;
+    return el('div', name + ': ' + n + ' (' + (list.length ? Math.round(100 * n / list.length) : 0) + ' %)');
+  });
+  const gaps = [];
+  for (const t of tasks) {
+    const times = done.filter(c => c.task_id === t.id).map(c => +new Date(c.completed_at)).sort();
+    for (let i = 1; i < times.length; i++) gaps.push((times[i] - times[i - 1]) / 864e5);
+  }
+  const box = (title, rows) => { const c = el('div', '', 'card'); c.append(el('strong', title), ...rows); return c; };
+  $('stats').replaceChildren(
+    box('Aktuell', [el('div', 'Offene Aufgaben: ' + tasks.filter(t => t.status === 'active').length),
+      el('div', 'Überfällig: ' + tasks.filter(t => group(t) === 'Überfällig').length),
+      el('div', 'Ø Abstand zwischen Erledigungen: ' + (gaps.length ? (gaps.reduce((a, b) => a + b) / gaps.length).toFixed(1).replace('.', ',') + ' Tage' : 'noch keine Daten'))]),
+    ...[0, 1, 2].map(n => box(new Date(now.getFullYear(), now.getMonth() - n).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) + ': ' + inMonth(n).length + ' erledigt', shares(inMonth(n)))));
+}
 function renderList() { render('list', ['Überfällig', 'Heute', 'Nächste 7 Tage', 'Termin bestätigen', 'Später', 'Ohne Termin', 'Erledigt'], filtered()); }
-function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); }
+function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); renderLibrary(); renderStats(); }
 async function loadTasks() {
   const [t, c, l] = await Promise.all([
     db.from('tasks').select('*').neq('status', 'archived').order('next_due_date'),
@@ -220,6 +277,8 @@ const move = n => { cursor = weekly ? addDays(cursor, 7 * n) : new Date(cursor.g
 $('prev').onclick = () => move(-1);
 $('next').onclick = () => move(1);
 $('mode').onclick = () => { weekly = !weekly; cursor = new Date(picked + 'T12:00'); renderCalendar(); };
+$('openLib').onclick = () => { go('library'); loadLibrary(); };
+$('lsearch').oninput = renderLibrary;
 $('new').onclick = () => openEdit(null);
 $('edit').firstElementChild.onsubmit = async e => {
   e.preventDefault();
