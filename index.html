@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Haushalt">
+<title>Haushalt</title>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#16302b;--mut:#5b716c;--acc:#0f6b5c;--on:#fff;--late:#b3361f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101c1a;--card:#1a2a27;--ink:#e6f0ed;--mut:#9ab0aa;--acc:#5cc8b2;--on:#08201b;--late:#ff8f7a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 ui-rounded,-apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+main{max-width:520px;margin:auto}
+h1{font-size:2rem;margin:0 0 16px}
+form{display:grid;gap:8px;margin:16px 0}
+input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid var(--mut);background:var(--card);color:var(--ink)}
+button{background:var(--acc);color:var(--on);border:0;font-weight:600}
+button.quiet{background:none;color:var(--mut);font-weight:400}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:12px;padding:12px;margin-bottom:8px}
+li div{flex:1;min-width:0}
+small{display:block;color:var(--mut)}
+.late small{color:var(--late)}
+#msg{color:var(--late);min-height:1.4em;margin:8px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Haushalt</h1>
+<p id="msg" role="alert"></p>
+<form id="login" hidden>
+  <input id="email" type="email" placeholder="E-Mail" autocomplete="username" required>
+  <input id="pw" type="password" placeholder="Passwort" autocomplete="current-password" required>
+  <button>Anmelden</button>
+</form>
+<section id="app" hidden>
+  <ul id="list"></ul>
+  <form id="add">
+    <input id="title" placeholder="Neue Aufgabe" required>
+    <input id="days" type="number" min="1" inputmode="numeric" placeholder="Alle wie viele Tage? (leer = einmalig)">
+    <button>Aufgabe hinzufügen</button>
+  </form>
+  <button class="quiet" id="logout">Abmelden</button>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const db = supabase.createClient('https://vdjpbjfmdqzpiohjvqxz.supabase.co','sb_publishable_1awG_xvHd8ekU2sGUMByow_CkZVsvEk');
+const $ = id => document.getElementById(id);
+const fail = e => { $('msg').textContent = e ? 'Fehler: ' + e.message : ''; return !!e; };
+const day = d => new Date(d).toLocaleDateString('de-DE');
+const today = () => new Date().toLocaleDateString('sv-SE');
+
+async function load(){
+  const {data:{session}} = await db.auth.getSession();
+  $('login').hidden = !!session;
+  $('app').hidden = !session;
+  if(!session) return;
+  const [t,m] = await Promise.all([
+    db.from('tasks').select('*').order('due_date',{nullsFirst:false}),
+    db.from('members').select('*')
+  ]);
+  if(fail(t.error || m.error)) return;
+  if(!m.data.length){ $('msg').textContent = 'Dieser Benutzer ist noch kein Mitglied. Bitte das Mitglieder-Skript im SQL Editor ausführen.'; return; }
+  const names = Object.fromEntries(m.data.map(x => [x.user_id, x.name]));
+  $('list').replaceChildren(...t.data.map(task => {
+    const li = document.createElement('li'), box = document.createElement('div');
+    const name = document.createElement('strong'), info = document.createElement('small');
+    const done = !task.interval_days && task.last_done_at;
+    name.textContent = task.title;
+    info.textContent = [
+      done ? 'Erledigt' : task.due_date ? 'Fällig am ' + day(task.due_date) : 'Ohne Termin',
+      task.last_done_at ? 'zuletzt ' + day(task.last_done_at) + (names[task.last_done_by] ? ' von ' + names[task.last_done_by] : '') : 'noch nie erledigt'
+    ].join(', ');
+    if(!done && task.due_date && task.due_date < today()) li.className = 'late';
+    box.append(name, info);
+    li.append(box);
+    if(!done){
+      const b = document.createElement('button');
+      b.textContent = 'Erledigt';
+      b.onclick = async () => {
+        b.disabled = true;
+        const {error} = await db.from('completions').insert({task_id: task.id});
+        if(fail(error)) b.disabled = false; else load();
+      };
+      li.append(b);
+    }
+    return li;
+  }));
+}
+
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await db.auth.signInWithPassword({email: $('email').value.trim(), password: $('pw').value});
+  if(!fail(error)) load();
+};
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await db.from('tasks').insert({title: $('title').value.trim(), interval_days: Number($('days').value) || null, due_date: today()});
+  if(!fail(error)){ e.target.reset(); load(); }
+};
+$('logout').onclick = async () => { await db.auth.signOut(); fail(); load(); };
+document.addEventListener('visibilitychange', () => { if(!document.hidden) load(); });
+load();
+</script>
+</body>
+</html>
