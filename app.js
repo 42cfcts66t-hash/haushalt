@@ -304,7 +304,7 @@ $('ask').onsubmit = async e => {
   $('q').value = ''; $('send').disabled = true;
   history.push({ role: 'user', content: q });
   $('chat').append(el('div', q, 'card mine'));
-  const { data, error } = await db.functions.invoke('ki', { body: { messages: history.slice(-6) } });
+  const { data, error } = await db.functions.invoke('swift-handler', { body: { messages: history.slice(-6) } });
   $('send').disabled = false;
   const problem = error?.message || data.error;
   if (problem) { history.pop(); $('chat').append(el('div', problem, 'card')); }
