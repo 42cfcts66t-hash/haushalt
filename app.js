@@ -267,7 +267,7 @@ $('who').onsubmit = async e => {
   if (!fail(error)) load();
 };
 $('rename').onclick = () => { $('nick').value = me.display_name; show('who'); };
-$('logout').onclick = async () => { await db.auth.signOut(); go('home'); load(); };
+$('logout').onclick = async () => { await db.auth.signOut(); history.length = 0; $('chat').replaceChildren(); go('home'); load(); };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
 const close = id => { $(id).close(); return loadTasks(); };
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
@@ -277,6 +277,43 @@ const move = n => { cursor = weekly ? addDays(cursor, 7 * n) : new Date(cursor.g
 $('prev').onclick = () => move(-1);
 $('next').onclick = () => move(1);
 $('mode').onclick = () => { weekly = !weekly; cursor = new Date(picked + 'T12:00'); renderCalendar(); };
+const history = [];
+function actionCard(a) {
+  const c = el('div', '', 'card task'), b = el('button', 'Bestätigen');
+  c.append(el('div', a.type === 'erledigt' ? 'Erledigt: ' + a.title : a.type === 'termin' ? a.title + ' auf ' + de(a.date + 'T12:00') : 'Neue Aufgabe: ' + a.title + (a.interval ? ', alle ' + a.interval + ' Tage' : '')), b);
+  b.onclick = async () => {
+    if (a.type === 'erledigt') {
+      const t = tasks.find(x => x.id === a.task_id);
+      if (t) openDone(t);
+      return;
+    }
+    b.disabled = true;
+    const { error } = a.type === 'termin'
+      ? await db.rpc('set_due_date', { p_task: a.task_id, p_date: a.date, p_source: 'suggestion_accepted' })
+      : await db.from('tasks').insert({ household_id: me.household_id, title: a.title, interval_days: a.interval });
+    if (fail(error)) { b.disabled = false; return; }
+    b.textContent = '✓';
+    loadTasks();
+  };
+  return c;
+}
+$('ask').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  $('q').value = ''; $('send').disabled = true;
+  history.push({ role: 'user', content: q });
+  $('chat').append(el('div', q, 'card mine'));
+  const { data, error } = await db.functions.invoke('ki', { body: { messages: history.slice(-6) } });
+  $('send').disabled = false;
+  const problem = error?.message || data.error;
+  if (problem) { history.pop(); $('chat').append(el('div', problem, 'card')); }
+  else {
+    history.push({ role: 'assistant', content: data.reply });
+    $('chat').append(el('div', data.reply, 'card answer'), ...data.actions.map(actionCard));
+  }
+  $('ask').scrollIntoView({ block: 'end' });
+};
 $('openLib').onclick = () => { go('library'); loadLibrary(); };
 $('lsearch').oninput = renderLibrary;
 $('new').onclick = () => openEdit(null);

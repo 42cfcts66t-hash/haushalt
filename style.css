@@ -49,3 +49,7 @@ button.day.sel{background:var(--acc);color:var(--on)}
 button.day.dim{opacity:.4}
 .day i{display:block;font-style:normal;font-size:.65rem;height:1em}
 .day i.red{color:var(--err)}
+.mine{background:var(--acc);color:var(--on);margin-left:40px}
+.answer{white-space:pre-wrap;margin-right:24px}
+#ask{margin:10px 0}
+#ask input{flex:1}
