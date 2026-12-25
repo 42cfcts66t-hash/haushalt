@@ -6,16 +6,25 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
 <title>Haushalt</title>
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <main>
   <p id="msg" role="alert"></p>
   <form id="login" hidden>
     <h1>Willkommen</h1>
-    <input id="email" type="email" placeholder="E-Mail" autocomplete="username" required>
+    <div class="row"><button type="button">Anmelden</button><button type="button" class="ghost" id="toReg">Registrieren</button></div>
+    <input id="email" type="text" placeholder="Name" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
     <input id="pw" type="password" placeholder="Passwort" autocomplete="current-password" required>
     <button>Anmelden</button>
+  </form>
+  <form id="reg" hidden>
+    <h1>Willkommen</h1>
+    <div class="row"><button type="button" class="ghost" id="toLogin">Anmelden</button><button type="button">Registrieren</button></div>
+    <input id="rname" placeholder="Name" maxlength="30" autocomplete="username" autocorrect="off" required>
+    <input id="rpw" type="password" minlength="8" placeholder="Passwort (mindestens 8 Zeichen)" autocomplete="new-password" required>
+    <input id="rcode" placeholder="Haushaltscode" autocapitalize="characters" autocorrect="off" required>
+    <button>Konto erstellen</button>
   </form>
   <form id="who" hidden>
     <h1>Wie heißt du?</h1>
@@ -99,6 +108,6 @@
 </form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

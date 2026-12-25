@@ -1,6 +1,6 @@
 const db = supabase.createClient('https://vdjpbjfmdqzpiohjvqxz.supabase.co', 'sb_publishable_1awG_xvHd8ekU2sGUMByow_CkZVsvEk');
 const $ = id => document.getElementById(id);
-const show = id => ['login', 'who', 'app'].forEach(x => $(x).hidden = x !== id);
+const show = id => ['login', 'reg', 'who', 'app'].forEach(x => $(x).hidden = x !== id);
 const fail = e => { $('msg').textContent = e ? 'Fehler: ' + e.message : ''; return !!e; };
 let me, members = [], tasks = [], current, channel;
 const iso = d => d.toLocaleDateString('sv-SE');
@@ -267,6 +267,13 @@ async function load() {
   fail();
   const { data: { session } } = await db.auth.getSession();
   if (!session) return show('login');
+  const own = await db.from('household_members').select('id').eq('user_id', session.user.id);
+  if (fail(own.error)) return;
+  if (!own.data.length) {
+    show('reg');
+    $('msg').textContent = 'Dein Konto gehört noch zu keinem Haushalt. Bitte Name, Passwort und Haushaltscode eingeben.';
+    return;
+  }
   const [h, m] = await Promise.all([
     db.from('households').select('name').single(),
     db.from('household_members').select('*').order('created_at')
@@ -292,9 +299,29 @@ async function load() {
   show('app');
 }
 
+// Name wird zur internen Kennung; eine E-Mail funktioniert weiterhin
+const loginId = v => v.includes('@') ? v.trim() : v.trim().toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '') + '@haushalt.example';
+$('toReg').onclick = () => { fail(); show('reg'); };
+$('toLogin').onclick = async () => { await db.auth.signOut(); fail(); show('login'); };
+$('reg').onsubmit = async e => {
+  e.preventDefault();
+  fail();
+  const name = $('rname').value.trim(), password = $('rpw').value, email = loginId(name);
+  if (email.startsWith('@')) { $('msg').textContent = 'Bitte einen Namen mit Buchstaben eingeben.'; return; }
+  let { data: { session } } = await db.auth.getSession();
+  if (!session) {
+    let r = await db.auth.signUp({ email, password });
+    // Konto existiert schon (z. B. nach falschem Code): mit demselben Passwort anmelden
+    if (r.error && /already/i.test(r.error.message)) r = await db.auth.signInWithPassword({ email, password });
+    if (fail(r.error)) return;
+    if (!r.data.session) { $('msg').textContent = 'In Supabase muss „Confirm email“ ausgeschaltet sein.'; return; }
+  }
+  const { error } = await db.rpc('join_household', { p_code: $('rcode').value, p_name: name });
+  if (!fail(error)) { $('rpw').value = $('rcode').value = ''; load(); }
+};
 $('login').onsubmit = async e => {
   e.preventDefault();
-  const { error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
+  const { error } = await db.auth.signInWithPassword({ email: loginId($('email').value), password: $('pw').value });
   if (!fail(error)) { $('pw').value = ''; load(); }
 };
 $('who').onsubmit = async e => {
