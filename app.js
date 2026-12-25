@@ -79,7 +79,7 @@ function renderHome() {
     if (b.id === 'cal') return [el('h2', BLOCKS.cal), weekRow(monday(new Date()))];
     if (b.id === 'stats') {
       const c = el('button', 'Statistik ansehen', 'ghost');
-      c.onclick = () => { go('stats'); renderStats(); };
+      c.onclick = () => { go('stats'); view(true); };
       return [el('h2', BLOCKS.stats), c];
     }
     const items = tasks.filter(t => group(t) === BLOCKS[b.id]);
@@ -160,7 +160,8 @@ async function loadLibrary() {
 }
 function renderLibrary() {
   const q = $('lsearch').value.toLowerCase();
-  const open = library.filter(x => !dismissed.includes(x.id) && x.title.toLowerCase().includes(q) && !tasks.some(t => t.library_id === x.id));
+  const hidden = $('showHidden').checked;
+  const open = library.filter(x => dismissed.includes(x.id) === hidden && x.title.toLowerCase().includes(q) && !tasks.some(t => t.library_id === x.id));
   $('lib').replaceChildren(...cats.flatMap(c => {
     const items = open.filter(x => x.category_id === c.id);
     return items.length ? [el('h2', c.name), ...items.map(x => {
@@ -178,7 +179,14 @@ function renderLibrary() {
         const { error } = await db.from('library_dismissals').insert({ household_id: me.household_id, library_id: x.id });
         if (!fail(error)) { dismissed.push(x.id); renderLibrary(); }
       };
-      box.append(text, add, no);
+      if (hidden) {
+        const back = el('button', 'Einblenden');
+        back.onclick = async () => {
+          const { error } = await db.from('library_dismissals').delete().eq('library_id', x.id);
+          if (!fail(error)) { dismissed = dismissed.filter(i => i !== x.id); renderLibrary(); }
+        };
+        box.append(text, back);
+      } else box.append(text, add, no);
       return box;
     })] : [];
   }));
@@ -203,12 +211,42 @@ function renderStats() {
       el('div', 'Ø Abstand zwischen Erledigungen: ' + (gaps.length ? (gaps.reduce((a, b) => a + b) / gaps.length).toFixed(1).replace('.', ',') + ' Tage' : 'noch keine Daten'))]),
     ...[0, 1, 2].map(n => box(new Date(now.getFullYear(), now.getMonth() - n).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) + ': ' + inMonth(n).length + ' erledigt', shares(inMonth(n)))));
 }
+let entry, undoId;
+const titleOf = c => tasks.find(t => t.id === c.task_id)?.title || c.tasks?.title || 'Archivierte Aufgabe';
+function renderLog() {
+  $('log').replaceChildren(...(done.length ? done.map(c => {
+    const box = el('div', '', 'card task'), text = el('div'), edit = el('button', 'Ändern', 'ghost');
+    text.append(el('strong', titleOf(c)), el('small', de(c.completed_at) + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben') + (c.note ? ' · ' + c.note : '')));
+    edit.onclick = () => openEntry(c);
+    box.append(text, edit);
+    return box;
+  }) : [el('div', 'Noch nichts erledigt.', 'card')]));
+}
+function openEntry(c) {
+  entry = c;
+  $('entryTitle').textContent = titleOf(c);
+  options('eby', [['', 'Nicht angegeben'], ...members.map(m => [m.id, m.display_name])], c.completed_by || '');
+  $('edate').value = iso(new Date(c.completed_at)); $('edate').max = iso(new Date());
+  $('enote').value = c.note || '';
+  $('entry').showModal();
+}
+function view(stats) {
+  $('stats').hidden = !stats; $('log').hidden = stats;
+  $('showStats').className = stats ? '' : 'ghost'; $('showLog').className = stats ? 'ghost' : '';
+}
+async function change(args) {
+  const { error } = await db.rpc('change_completion', args);
+  if (fail(error)) return false;
+  $('toast').hidden = true;
+  await loadTasks();
+  return true;
+}
 function renderList() { render('list', ['Überfällig', 'Heute', 'Nächste 7 Tage', 'Termin bestätigen', 'Später', 'Ohne Termin', 'Erledigt'], filtered()); }
-function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); renderLibrary(); renderStats(); }
+function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); renderLibrary(); renderStats(); renderLog(); }
 async function loadTasks() {
   const [t, c, l] = await Promise.all([
     db.from('tasks').select('*').neq('status', 'archived').order('next_due_date'),
-    db.from('task_completions').select('*').order('completed_at', { ascending: false }).limit(1000),
+    db.from('task_completions').select('*, tasks(title)').order('completed_at', { ascending: false }).limit(1000),
     db.from('dashboard_layouts').select('layout')
   ]);
   if (fail(t.error || c.error || l.error)) return false;
@@ -316,6 +354,28 @@ $('ask').onsubmit = async e => {
 };
 $('openLib').onclick = () => { go('library'); loadLibrary(); };
 $('lsearch').oninput = renderLibrary;
+$('showLog').onclick = () => view(false);
+$('showStats').onclick = () => view(true);
+$('showHidden').onchange = renderLibrary;
+$('openTile').onclick = () => { $('search').value = $('fwho').value = $('fcat').value = ''; renderList(); go('tasks'); };
+$('hideToast').onclick = () => { $('toast').hidden = true; };
+$('undo').onclick = () => { if (confirm('Erledigung zurücknehmen?')) change({ p_id: undoId, p_delete: true }); };
+$('edel').onclick = async () => {
+  if (confirm('Eintrag wirklich löschen? Er zählt dann nicht mehr.') && await change({ p_id: entry.id, p_delete: true })) $('entry').close();
+};
+$('entry').firstElementChild.onsubmit = async e => {
+  e.preventDefault();
+  if (confirm('Änderung speichern?') && await change({ p_id: entry.id, p_delete: false, p_member: $('eby').value || null, p_date: $('edate').value, p_note: $('enote').value.trim() || null })) $('entry').close();
+};
+$('pwOpen').onclick = () => { $('pw1').value = $('pw2').value = ''; $('pwMsg').textContent = ''; $('pwDialog').showModal(); };
+$('pwDialog').firstElementChild.onsubmit = async e => {
+  e.preventDefault();
+  if ($('pw1').value !== $('pw2').value) { $('pwMsg').textContent = 'Die Passwörter sind verschieden.'; return; }
+  const { error } = await db.auth.updateUser({ password: $('pw1').value });
+  if (error) { $('pwMsg').textContent = 'Fehler: ' + error.message; return; }
+  $('pwDialog').close();
+  alert('Passwort geändert.');
+};
 $('new').onclick = () => openEdit(null);
 $('edit').firstElementChild.onsubmit = async e => {
   e.preventDefault();
@@ -346,6 +406,8 @@ $('done').firstElementChild.onsubmit = async e => {
   $('done').close();
   if (fail(error)) return;
   await loadTasks();
+  undoId = done.find(c => c.task_id === id)?.id;
+  $('toast').hidden = !undoId;
   const t = tasks.find(x => x.id === id);
   if (t?.suggested_due_date) openSuggest(t);
 };

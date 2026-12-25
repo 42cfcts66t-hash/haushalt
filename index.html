@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
 <title>Haushalt</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <main>
@@ -27,11 +27,11 @@
       <p class="sub" id="house"></p>
       <h1 id="hello"></h1>
       <p class="sub" id="date"></p>
-      <div class="tiles"><div class="card"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><div id="today"></div>
+      <div class="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><div id="today"></div>
     </section>
     <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
-    <section data-tab="library" hidden><h1>Mögliche Aufgaben</h1><button class="quiet" data-go="tasks">‹ Zurück</button><input id="lsearch" type="search" placeholder="Suchen"><div id="lib"></div></section>
-    <section data-tab="stats" hidden><h1>Statistik</h1><button class="quiet" data-go="home">‹ Zurück</button><div id="stats"></div></section>
+    <section data-tab="library" hidden><label class="switch">Ausgeblendete<input type="checkbox" role="switch" id="showHidden"></label><h1>Mögliche Aufgaben</h1><button class="quiet" data-go="tasks">‹ Zurück</button><input id="lsearch" type="search" placeholder="Suchen"><div id="lib"></div></section>
+    <section data-tab="stats" hidden><h1>Historie</h1><div class="row"><button id="showLog">Erledigt</button><button id="showStats" class="ghost">Statistik</button></div><div id="log"></div><div id="stats" hidden></div></section>
     <section data-tab="calendar" hidden><h1>Kalender</h1><div class="row"><button id="prev" class="ghost">‹</button><strong id="month"></strong><button id="next" class="ghost">›</button></div><button id="mode" class="quiet"></button><div id="grid"></div><div id="dayList"></div></section>
     <section data-tab="ai" hidden><h1>KI-Assistent</h1><div id="chat"><div class="card">Frag zum Beispiel: „Was steht diese Woche an?“</div></div><form id="ask" class="row"><input id="q" placeholder="Deine Frage" maxlength="1000" required><button id="send">➤</button></form></section>
     <section data-tab="settings" hidden>
@@ -39,12 +39,15 @@
       <div class="card" id="members"></div>
       <div class="card"><strong>Übersicht anpassen</strong><small>Gilt für euch beide</small><div id="layout"></div></div>
       <button id="rename">Namen ändern</button>
+      <button id="pwOpen">Passwort ändern</button>
+      <p class="sub">Version 1.0</p>
       <button id="logout" class="quiet">Abmelden</button>
     </section>
     <nav>
       <button data-go="home"><span>⌂</span>Übersicht</button>
       <button data-go="tasks"><span>☑</span>Aufgaben</button>
       <button data-go="calendar"><span>▦</span>Kalender</button>
+      <button data-go="stats"><span>↺</span>Historie</button>
       <button data-go="ai"><span>✦</span>KI</button>
       <button data-go="settings"><span>⚙</span>Mehr</button>
     </nav>
@@ -69,6 +72,24 @@
 <button>Als erledigt speichern</button>
 <button type="button" class="quiet" data-close>Abbrechen</button>
 </form></dialog>
+<dialog id="entry"><form>
+<h2 id="entryTitle"></h2>
+<label>Erledigt von<select id="eby"></select></label>
+<label>Datum<input id="edate" type="date" required></label>
+<label>Notiz<input id="enote" maxlength="300"></label>
+<button>Änderung speichern</button>
+<button type="button" class="quiet" id="edel">Eintrag löschen</button>
+<button type="button" class="quiet" data-close>Abbrechen</button>
+</form></dialog>
+<dialog id="pwDialog"><form>
+<h2>Neues Passwort</h2>
+<input id="pw1" type="password" minlength="8" autocomplete="new-password" placeholder="Mindestens 8 Zeichen" required>
+<input id="pw2" type="password" minlength="8" autocomplete="new-password" placeholder="Wiederholen" required>
+<p id="pwMsg" role="alert"></p>
+<button>Speichern</button>
+<button type="button" class="quiet" data-close>Abbrechen</button>
+</form></dialog>
+<div id="toast" hidden><span>Als erledigt gespeichert</span><button id="undo">Zurücknehmen</button><button id="hideToast" aria-label="Schließen">✕</button></div>
 <dialog id="suggest"><form>
 <h2>Nächster Termin</h2>
 <p id="why"></p>
@@ -78,6 +99,6 @@
 </form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
