@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
 <title>Haushalt</title>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <main>
@@ -36,9 +36,15 @@
       <p class="sub" id="house"></p>
       <h1 id="hello"></h1>
       <p class="sub" id="date"></p>
-      <div class="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><div id="today"></div>
+      <div class="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="today"></div>
     </section>
     <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
+    <section data-tab="plan" hidden><h1>Planung</h1><button class="quiet" data-go="home">‹ Zurück</button>
+      <h2>Wochenplan</h2><div id="week"></div><button id="applyWeek">Plan übernehmen</button>
+      <h2>Urlaub und Abwesenheit</h2>
+      <form id="away"><label>Wer<select id="awho"></select></label><label>Von<input id="afrom" type="date" required></label><label>Bis<input id="ato" type="date" required></label><button>Eintragen</button></form>
+      <div id="absences"></div><div id="affected"></div><button id="applyAway" hidden>Auswahl übernehmen</button>
+    </section>
     <section data-tab="library" hidden><label class="switch">Ausgeblendete<input type="checkbox" role="switch" id="showHidden"></label><h1>Mögliche Aufgaben</h1><button class="quiet" data-go="tasks">‹ Zurück</button><input id="lsearch" type="search" placeholder="Suchen"><div id="lib"></div></section>
     <section data-tab="stats" hidden><h1>Historie</h1><div class="row"><button id="showLog">Erledigt</button><button id="showStats" class="ghost">Statistik</button></div><div id="log"></div><div id="stats" hidden></div></section>
     <section data-tab="calendar" hidden><h1>Kalender</h1><div class="row"><button id="prev" class="ghost">‹</button><strong id="month"></strong><button id="next" class="ghost">›</button></div><button id="mode" class="quiet"></button><div id="grid"></div><div id="dayList"></div></section>
@@ -108,6 +114,6 @@
 </form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

@@ -65,3 +65,7 @@ input[role=switch]:checked::after{left:23px}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 80px);display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--acc);border-radius:14px;padding:10px 12px;max-width:540px;margin:auto}
 #toast span{flex:1}
 #toast button{padding:9px 12px}
+#openPlan,#applyWeek,#applyAway{width:100%;margin-top:8px}
+#away{margin:10px 0}
+input.short{width:9.5em;flex:none;padding:8px}
+.card select{margin-top:8px}
