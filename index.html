@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
 <title>Haushalt</title>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 <main>
@@ -36,7 +36,7 @@
       <p class="sub" id="house"></p>
       <h1 id="hello"></h1>
       <p class="sub" id="date"></p>
-      <div class="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="today"></div>
+      <div class="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="trash"></div><div id="weather"></div><div id="today"></div>
     </section>
     <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
     <section data-tab="plan" hidden><h1>Planung</h1><button class="quiet" data-go="home">‹ Zurück</button>
@@ -53,6 +53,11 @@
       <h1>Einstellungen</h1>
       <div class="card" id="members"></div>
       <div class="card"><strong>Übersicht anpassen</strong><small>Gilt für euch beide</small><div id="layout"></div></div>
+      <div class="card"><strong>Müllkalender</strong>
+        <label>Kalenderdatei (.ics) importieren<input id="ics" type="file" accept=".ics,text/calendar"></label>
+        <form id="trashAdd"><label>Oder von Hand<select id="ttype"><option>Restmüll</option><option>Biotonne</option><option>Gelbe Tonne</option><option>Papier</option></select></label><input id="tday" type="date" required><label class="row"><input id="trepeat" type="checkbox"><span>Alle 14 Tage bis Jahresende</span></label><button>Hinzufügen</button></form>
+        <div id="tlist"></div></div>
+      <form class="card" id="limits"><strong>Wetterwarnung ab</strong><label>Regen pro Tag (mm)<input id="rain" type="number" min="1" required></label><label>Böen (km/h)<input id="gust" type="number" min="10" required></label><button>Speichern</button></form>
       <button id="rename">Namen ändern</button>
       <button id="pwOpen">Passwort ändern</button>
       <p class="sub">Version 1.0</p>
@@ -114,6 +119,6 @@
 </form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>

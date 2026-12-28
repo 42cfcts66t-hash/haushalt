@@ -69,3 +69,5 @@ input[role=switch]:checked::after{left:23px}
 #away{margin:10px 0}
 input.short{width:9.5em;flex:none;padding:8px}
 .card select{margin-top:8px}
+#limits{margin:16px 0;display:grid;gap:10px}
+#trashAdd{margin:14px 0 6px}

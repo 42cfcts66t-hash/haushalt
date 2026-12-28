@@ -48,7 +48,7 @@ function dayButton(d, dim) {
   const key = iso(d), b = el('button', String(d.getDate()), 'day' + (key === picked ? ' sel' : '') + (dim ? ' dim' : ''));
   const due = tasks.some(t => t.status === 'active' && t.next_due_date === key);
   const did = done.some(c => iso(new Date(c.completed_at)) === key);
-  b.append(el('i', (due ? '●' : '') + (did ? '✓' : ''), due && key < iso(new Date()) ? 'red' : ''));
+  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') + (pickups.some(p => p.day === key) ? '♻' : ''), due && key < iso(new Date()) ? 'red' : ''));
   b.onclick = () => { picked = key; renderCalendar(); go('calendar'); };
   return b;
 }
@@ -70,6 +70,7 @@ function renderCalendar() {
   const due = tasks.filter(t => t.status === 'active' && t.next_due_date === picked).map(card);
   const did = done.filter(c => iso(new Date(c.completed_at)) === picked).map(c =>
     el('div', '✓ ' + (tasks.find(t => t.id === c.task_id)?.title || 'Archivierte Aufgabe') + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben'), 'card'));
+  did.push(...pickups.filter(p => p.day === picked).map(p => el('div', '♻ ' + p.title + ' wird abgeholt', 'card')));
   $('dayList').replaceChildren(el('h2', de(picked + 'T12:00')), ...(due.length + did.length ? [...due, ...did] : [el('div', 'Keine Einträge.', 'card')]));
 }
 function renderHome() {
@@ -249,6 +250,52 @@ async function change(args) {
 }
 function renderList() { render('list', ['Überfällig', 'Heute', 'Nächste 7 Tage', 'Termin bestätigen', 'Später', 'Ohne Termin', 'Erledigt'], filtered()); }
 function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); renderLibrary(); renderStats(); renderLog(); }
+let pickups = [];
+async function loadTrash() {
+  const { data, error } = await db.from('external_events').select('*').gte('day', iso(addDays(new Date(), -60))).order('day').limit(500);
+  if (fail(error)) return;
+  pickups = data;
+  const next = data.filter(p => p.day >= iso(new Date()));
+  const first = next.filter(p => p.day === next[0]?.day);
+  const tomorrow = iso(addDays(new Date(), 1));
+  $('trash').replaceChildren(...(first.length ? [el('div', '♻ Nächste Müllabholung: ' + (first[0].day === iso(new Date()) ? 'heute' : first[0].day === tomorrow ? 'morgen, Tonne heute rausstellen' : de(first[0].day + 'T12:00')) + ' · ' + first.map(p => p.title).join(', '), 'card')] : []));
+  $('tlist').replaceChildren(...next.slice(0, 8).map(p => {
+    const r = el('div', '', 'row'), x = el('button', '✕', 'ghost');
+    x.setAttribute('aria-label', 'Termin löschen');
+    x.onclick = async () => {
+      if (!confirm('Abholtermin löschen?')) return;
+      if (!fail((await db.from('external_events').delete().eq('id', p.id)).error)) loadTrash();
+    };
+    r.append(el('span', de(p.day + 'T12:00') + ' · ' + p.title), x);
+    return r;
+  }));
+  renderCalendar();
+}
+async function saveTrash(rows) {
+  const { error } = await db.from('external_events').upsert(rows.map(r => ({ ...r, household_id: me.household_id })), { onConflict: 'household_id,day,title', ignoreDuplicates: true });
+  if (!fail(error)) await loadTrash();
+  return !error;
+}
+function parseIcs(text) {
+  return text.replace(/\r?\n[ \t]/g, '').split('BEGIN:VEVENT').slice(1).flatMap(block => {
+    const d = block.match(/DTSTART[^:\r\n]*:(\d{4})(\d\d)(\d\d)/), t = block.match(/SUMMARY[^:\r\n]*:([^\r\n]+)/);
+    return d && t ? [{ day: d[1] + '-' + d[2] + '-' + d[3], title: t[1].replace(/\\(.)/g, '$1').trim().slice(0, 80) }] : [];
+  });
+}
+// Wetter: nur Stadtkoordinaten, keine Adresse
+async function loadWeather() {
+  const { data } = await db.from('household_settings').select('*').single();
+  if (!data) return;
+  $('rain').value = data.rain_mm; $('gust').value = data.gust_kmh;
+  try {
+    const r = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=50.72&longitude=12.49&daily=precipitation_sum,wind_gusts_10m_max&forecast_days=3&timezone=Europe%2FBerlin')).json();
+    const w = r.daily, warn = w.time.flatMap((d, i) => {
+      const parts = [w.precipitation_sum[i] >= data.rain_mm ? 'Regen ' + Math.round(w.precipitation_sum[i]) + ' mm' : '', w.wind_gusts_10m_max[i] >= data.gust_kmh ? 'Böen ' + Math.round(w.wind_gusts_10m_max[i]) + ' km/h' : ''].filter(Boolean);
+      return parts.length ? [de(d + 'T12:00') + ': ' + parts.join(', ')] : [];
+    });
+    $('weather').replaceChildren(...(warn.length ? [el('div', '⚠️ ' + warn.join(' · ') + '. Balkon prüfen. (Open-Meteo.com)', 'card')] : []));
+  } catch { $('weather').replaceChildren(); }
+}
 async function allDone() {
   const data = [];
   for (let from = 0; ; from += 1000) {
@@ -312,6 +359,8 @@ async function load() {
   if (!await loadTasks()) return;
   channel ||= db.channel('tasks').on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, loadTasks).subscribe();
   show('app');
+  loadTrash();
+  loadWeather();
 }
 
 // Name wird zur internen Kennung; eine E-Mail funktioniert weiterhin
@@ -517,6 +566,28 @@ $('applyAway').onclick = async () => {
   }
   await loadTasks(); renderWeek(); renderAway();
 };
+$('ics').onchange = async () => {
+  const file = $('ics').files[0];
+  if (!file) return;
+  const rows = parseIcs(await file.text()).filter(r => r.day >= iso(new Date()));
+  $('ics').value = '';
+  if (!rows.length) { alert('Keine kommenden Termine in der Datei gefunden.'); return; }
+  if (confirm(rows.length + ' Termine importieren?') && await saveTrash(rows)) alert('Importiert.');
+};
+$('trashAdd').onsubmit = async e => {
+  e.preventDefault();
+  const start = $('tday').value, rows = [];
+  for (let d = new Date(start + 'T12:00'); d.getFullYear() === Number(start.slice(0, 4)); d = addDays(d, 14)) {
+    rows.push({ day: iso(d), title: $('ttype').value });
+    if (!$('trepeat').checked) break;
+  }
+  if (await saveTrash(rows)) { $('tday').value = ''; $('trepeat').checked = false; }
+};
+$('limits').onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await db.from('household_settings').update({ rain_mm: Number($('rain').value), gust_kmh: Number($('gust').value) }).eq('household_id', me.household_id);
+  if (!fail(error)) { await loadWeather(); alert('Gespeichert.'); }
+};
 $('new').onclick = () => openEdit(null);
 $('edit').firstElementChild.onsubmit = async e => {
   e.preventDefault();
@@ -549,6 +620,8 @@ $('done').firstElementChild.onsubmit = async e => {
   await loadTasks();
   undoId = done.find(c => c.task_id === id)?.id;
   $('toast').hidden = !undoId;
+  clearTimeout(window.toastTimer);
+  window.toastTimer = setTimeout(() => { $('toast').hidden = true; }, 10000);
   const t = tasks.find(x => x.id === id);
   if (t?.suggested_due_date) openSuggest(t);
 };
