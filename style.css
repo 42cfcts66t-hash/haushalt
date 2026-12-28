@@ -71,3 +71,12 @@ input.short{width:9.5em;flex:none;padding:8px}
 .card select{margin-top:8px}
 #limits{margin:16px 0;display:grid;gap:10px}
 #trashAdd{margin:14px 0 6px}
+.bins{display:flex;justify-content:center;gap:2px;height:9px}
+.bin{display:inline-block;width:9px;height:9px;border-radius:50%;border:1px solid #fff;flex:none}
+.binline{display:flex;align-items:center;gap:8px;margin-top:6px}
+.binline .bin,.row .bin{width:14px;height:14px}
+.row .bin{flex:none}
+.bin.rest{background:#4b5563}
+.bin.gelb{background:#f5c400}
+.bin.blau{background:#1d6fe8}
+.bin.bio{background:#8b5a2b}

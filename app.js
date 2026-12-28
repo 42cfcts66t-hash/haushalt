@@ -48,7 +48,10 @@ function dayButton(d, dim) {
   const key = iso(d), b = el('button', String(d.getDate()), 'day' + (key === picked ? ' sel' : '') + (dim ? ' dim' : ''));
   const due = tasks.some(t => t.status === 'active' && t.next_due_date === key);
   const did = done.some(c => iso(new Date(c.completed_at)) === key);
-  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') + (pickups.some(p => p.day === key) ? '♻' : ''), due && key < iso(new Date()) ? 'red' : ''));
+  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') , due && key < iso(new Date()) ? 'red' : ''));
+  const bins = el('span', '', 'bins');
+  bins.append(...pickups.filter(p => p.day === key).map(p => dot(p.title)));
+  b.append(bins);
   b.onclick = () => { picked = key; renderCalendar(); go('calendar'); };
   return b;
 }
@@ -70,7 +73,7 @@ function renderCalendar() {
   const due = tasks.filter(t => t.status === 'active' && t.next_due_date === picked).map(card);
   const did = done.filter(c => iso(new Date(c.completed_at)) === picked).map(c =>
     el('div', '✓ ' + (tasks.find(t => t.id === c.task_id)?.title || 'Archivierte Aufgabe') + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben'), 'card'));
-  did.push(...pickups.filter(p => p.day === picked).map(p => el('div', '♻ ' + p.title + ' wird abgeholt', 'card')));
+  did.push(...pickups.filter(p => p.day === picked).map(p => { const c = el('div', '', 'card'); c.append(binLine(p.title, p.title + ' wird abgeholt')); return c; }));
   $('dayList').replaceChildren(el('h2', de(picked + 'T12:00')), ...(due.length + did.length ? [...due, ...did] : [el('div', 'Keine Einträge.', 'card')]));
 }
 function renderHome() {
@@ -251,6 +254,9 @@ async function change(args) {
 function renderList() { render('list', ['Überfällig', 'Heute', 'Nächste 7 Tage', 'Termin bestätigen', 'Später', 'Ohne Termin', 'Erledigt'], filtered()); }
 function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); renderLibrary(); renderStats(); renderLog(); }
 let pickups = [];
+const BINS = { 'Restmüll': 'rest', 'Gelbe Tonne': 'gelb', 'Papier': 'blau', 'Biotonne': 'bio' };
+const dot = title => el('span', '', 'bin ' + (BINS[title] || 'rest'));
+const binLine = (title, text) => { const r = el('div', '', 'binline'); r.append(dot(title), el('span', text)); return r; };
 async function loadTrash() {
   const { data, error } = await db.from('external_events').select('*').gte('day', iso(addDays(new Date(), -60))).order('day').limit(500);
   if (fail(error)) return;
@@ -258,7 +264,9 @@ async function loadTrash() {
   const next = data.filter(p => p.day >= iso(new Date()));
   const first = next.filter(p => p.day === next[0]?.day);
   const tomorrow = iso(addDays(new Date(), 1));
-  $('trash').replaceChildren(...(first.length ? [el('div', '♻ Nächste Müllabholung: ' + (first[0].day === iso(new Date()) ? 'heute' : first[0].day === tomorrow ? 'morgen, Tonne heute rausstellen' : de(first[0].day + 'T12:00')) + ' · ' + first.map(p => p.title).join(', '), 'card')] : []));
+  const box = el('div', '', 'card');
+  if (first.length) box.append(el('strong', 'Nächste Müllabholung: ' + (first[0].day === iso(new Date()) ? 'heute' : first[0].day === tomorrow ? 'morgen, heute rausstellen' : de(first[0].day + 'T12:00'))), ...first.map(p => binLine(p.title, p.title)));
+  $('trash').replaceChildren(...(first.length ? [box] : []));
   $('tlist').replaceChildren(...next.slice(0, 8).map(p => {
     const r = el('div', '', 'row'), x = el('button', '✕', 'ghost');
     x.setAttribute('aria-label', 'Termin löschen');
@@ -266,7 +274,7 @@ async function loadTrash() {
       if (!confirm('Abholtermin löschen?')) return;
       if (!fail((await db.from('external_events').delete().eq('id', p.id)).error)) loadTrash();
     };
-    r.append(el('span', de(p.day + 'T12:00') + ' · ' + p.title), x);
+    r.append(dot(p.title), el('span', de(p.day + 'T12:00') + ' · ' + p.title), x);
     return r;
   }));
   renderCalendar();
@@ -288,13 +296,18 @@ async function loadWeather() {
   if (!data) return;
   $('rain').value = data.rain_mm; $('gust').value = data.gust_kmh;
   try {
-    const r = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=50.72&longitude=12.49&daily=precipitation_sum,wind_gusts_10m_max&forecast_days=3&timezone=Europe%2FBerlin')).json();
+    const r = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=50.72&longitude=12.49&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max&forecast_days=3&timezone=Europe%2FBerlin')).json();
     const w = r.daily, warn = w.time.flatMap((d, i) => {
       const parts = [w.precipitation_sum[i] >= data.rain_mm ? 'Regen ' + Math.round(w.precipitation_sum[i]) + ' mm' : '', w.wind_gusts_10m_max[i] >= data.gust_kmh ? 'Böen ' + Math.round(w.wind_gusts_10m_max[i]) + ' km/h' : ''].filter(Boolean);
       return parts.length ? [de(d + 'T12:00') + ': ' + parts.join(', ')] : [];
     });
-    $('weather').replaceChildren(...(warn.length ? [el('div', '⚠️ ' + warn.join(' · ') + '. Balkon prüfen. (Open-Meteo.com)', 'card')] : []));
-  } catch { $('weather').replaceChildren(); }
+    const icon = c => c === 0 ? '☀️' : c < 4 ? '⛅' : c < 50 ? '🌫️' : c < 70 || (c >= 80 && c < 83) ? '🌧️' : c < 90 ? '🌨️' : '⛈️';
+    const box = el('div', '', 'card');
+    box.append(el('strong', 'Wetter in Zwickau'), ...w.time.map((d, i) => el('div', (i === 0 ? 'Heute' : i === 1 ? 'Morgen' : de(d + 'T12:00')) + ': ' + icon(w.weather_code[i]) + ' ' +
+      Math.round(w.temperature_2m_min[i]) + ' bis ' + Math.round(w.temperature_2m_max[i]) + ' °C')),
+      ...(warn.length ? [el('div', '⚠️ ' + warn.join(' · ') + '. Balkon prüfen.')] : []), el('small', 'Daten: Open-Meteo.com'));
+    $('weather').replaceChildren(box);
+  } catch { $('weather').replaceChildren(el('div', 'Wetter gerade nicht erreichbar.', 'card')); }
 }
 async function allDone() {
   const data = [];
@@ -471,6 +484,8 @@ let absences = [], weekRows = [], awayRows = [];
 const day = n => iso(addDays(new Date(), n));
 const shift = (key, n) => iso(addDays(new Date(key + 'T12:00'), n));
 const away = (member, key) => absences.some(a => a.member_id === member && a.starts <= key && a.ends >= key);
+// ohne feste Person ist eine Aufgabe nur blockiert, wenn alle weg sind
+const blocked = (t, key) => t.assignee_member_id ? away(t.assignee_member_id, key) : members.every(m => away(m.id, key));
 // Termin setzen; manuell gesperrte bleiben als manuell markiert
 const setDue = (t, date) => db.rpc('set_due_date', { p_task: t.id, p_date: date, p_source: t.manual_due_lock ? 'manual' : 'suggestion_accepted' });
 
@@ -480,11 +495,11 @@ function renderWeek() {
   const planned = [], flexible = [];
   for (const t of open) {
     const d = t.next_due_date;
-    if (d >= days[0] && !away(t.assignee_member_id, d)) { load[d]++; planned.push([t, d]); } else flexible.push(t);
+    if (d >= days[0] && !blocked(t, d)) { load[d]++; planned.push([t, d]); } else flexible.push(t);
   }
   flexible.sort((a, b) => rank[a.priority] - rank[b.priority]);
   for (const t of flexible) {
-    const free = days.filter(d => !away(t.assignee_member_id, d));
+    const free = days.filter(d => !blocked(t, d));
     if (!free.length) continue;
     const d = free.reduce((best, x) => load[x] < load[best] ? x : best);
     load[d]++; planned.push([t, d]);
@@ -518,8 +533,9 @@ function renderAway() {
     return c;
   }));
   awayRows = [];
+  const seen = new Set();
   const nodes = absences.flatMap(a => tasks.filter(t => t.status === 'active' && t.next_due_date >= a.starts && t.next_due_date <= a.ends &&
-    (t.assignee_type !== 'one' || t.assignee_member_id === a.member_id)).map(t => {
+    (t.assignee_type !== 'one' || t.assignee_member_id === a.member_id) && !seen.has(t.id) && seen.add(t.id)).map(t => {
     const c = el('div', '', 'card'), select = el('select');
     const choices = [['', 'Nichts ändern']];
     if (a.starts > day(0)) choices.push(['d' + shift(a.starts, -1), 'Vorziehen auf ' + de(shift(a.starts, -1) + 'T12:00')]);
@@ -540,13 +556,14 @@ async function loadPlan() {
   renderWeek(); renderAway();
 }
 $('openPlan').onclick = () => {
-  options('awho', members.map(m => [m.id, m.display_name]), me.id);
+  options('awho', [...members.map(m => [m.id, m.display_name]), ...(members.length > 1 ? [['both', 'Wir beide']] : [])], me.id);
   go('plan'); loadPlan();
 };
 $('away').onsubmit = async e => {
   e.preventDefault();
   if ($('ato').value < $('afrom').value) { alert('„Bis“ liegt vor „Von“.'); return; }
-  const { error } = await db.from('absences').insert({ household_id: me.household_id, member_id: $('awho').value, starts: $('afrom').value, ends: $('ato').value });
+  const ids = $('awho').value === 'both' ? members.map(m => m.id) : [$('awho').value];
+  const { error } = await db.from('absences').insert(ids.map(id => ({ household_id: me.household_id, member_id: id, starts: $('afrom').value, ends: $('ato').value })));
   if (!fail(error)) { $('afrom').value = $('ato').value = ''; loadPlan(); }
 };
 $('applyWeek').onclick = async () => {
