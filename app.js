@@ -70,6 +70,7 @@ function renderCalendar() {
   g.append(...['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => el('small', x)));
   for (let i = 0; i < count; i++) { const d = addDays(start, i); g.append(dayButton(d, !weekly && d.getMonth() !== cursor.getMonth())); }
   $('grid').replaceChildren(g);
+  $('legend').replaceChildren(...['Restmüll', 'Gelbe Tonne', 'Papier'].map(t => binLine(t, t)));
   const due = tasks.filter(t => t.status === 'active' && t.next_due_date === picked).map(card);
   const did = done.filter(c => iso(new Date(c.completed_at)) === picked).map(c =>
     el('div', '✓ ' + (tasks.find(t => t.id === c.task_id)?.title || 'Archivierte Aufgabe') + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben'), 'card'));
@@ -255,7 +256,13 @@ function renderList() { render('list', ['Überfällig', 'Heute', 'Nächste 7 Tag
 function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); renderLibrary(); renderStats(); renderLog(); }
 let pickups = [];
 const BINS = { 'Restmüll': 'rest', 'Gelbe Tonne': 'gelb', 'Papier': 'blau', 'Biotonne': 'bio' };
-const dot = title => el('span', '', 'bin ' + (BINS[title] || 'rest'));
+// Mülltonne in der Farbe der Tonne
+const dot = title => {
+  const e = el('span', '', 'bin ' + (BINS[title] || 'rest'));
+  e.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v2H2zM6 1h4v2H6zM3 6h10l-1 9H4z"/></svg>';
+  e.setAttribute('role', 'img'); e.setAttribute('aria-label', title);
+  return e;
+};
 const binLine = (title, text) => { const r = el('div', '', 'binline'); r.append(dot(title), el('span', text)); return r; };
 async function loadTrash() {
   const { data, error } = await db.from('external_events').select('*').gte('day', iso(addDays(new Date(), -60))).order('day').limit(500);
@@ -284,31 +291,35 @@ async function saveTrash(rows) {
   if (!fail(error)) await loadTrash();
   return !error;
 }
-function parseIcs(text) {
-  return text.replace(/\r?\n[ \t]/g, '').split('BEGIN:VEVENT').slice(1).flatMap(block => {
-    const d = block.match(/DTSTART[^:\r\n]*:(\d{4})(\d\d)(\d\d)/), t = block.match(/SUMMARY[^:\r\n]*:([^\r\n]+)/);
-    return d && t ? [{ day: d[1] + '-' + d[2] + '-' + d[3], title: t[1].replace(/\\(.)/g, '$1').trim().slice(0, 80) }] : [];
-  });
-}
 // Wetter: nur Stadtkoordinaten, keine Adresse
 async function loadWeather() {
   const { data } = await db.from('household_settings').select('*').single();
   if (!data) return;
   $('rain').value = data.rain_mm; $('gust').value = data.gust_kmh;
   try {
-    const r = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=50.72&longitude=12.49&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max&forecast_days=3&timezone=Europe%2FBerlin')).json();
-    const w = r.daily, warn = w.time.flatMap((d, i) => {
-      const parts = [w.precipitation_sum[i] >= data.rain_mm ? 'Regen ' + Math.round(w.precipitation_sum[i]) + ' mm' : '', w.wind_gusts_10m_max[i] >= data.gust_kmh ? 'Böen ' + Math.round(w.wind_gusts_10m_max[i]) + ' km/h' : ''].filter(Boolean);
-      return parts.length ? [de(d + 'T12:00') + ': ' + parts.join(', ')] : [];
-    });
+    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=50.72&longitude=12.49&current=temperature_2m,weather_code,precipitation,wind_speed_10m,wind_gusts_10m&hourly=precipitation,wind_gusts_10m&forecast_hours=24&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=3&timezone=Europe%2FBerlin');
+    if (!res.ok) throw new Error();
+    const w = await res.json(), now = w.current, h = w.hourly, d = w.daily;
     const icon = c => c === 0 ? '☀️' : c < 4 ? '⛅' : c < 50 ? '🌫️' : c < 70 || (c >= 80 && c < 83) ? '🌧️' : c < 90 ? '🌨️' : '⛈️';
+    // Warnung für die nächsten 24 Stunden
+    const rain = h.precipitation.reduce((a, b) => a + b, 0), gust = Math.max(...h.wind_gusts_10m);
+    const first = test => { const t = h.time[test]; return t ? ' ab ' + de(t) + ', ' + t.slice(11, 16) + ' Uhr' : ''; };
+    let sum = 0;
+    const warn = [
+      rain >= data.rain_mm ? 'Regen ' + Math.round(rain) + ' mm' + first(h.precipitation.findIndex(v => (sum += v) > 0)) : '',
+      gust >= data.gust_kmh ? 'Böen bis ' + Math.round(gust) + ' km/h' + first(h.wind_gusts_10m.findIndex(v => v >= data.gust_kmh)) : ''
+    ].filter(Boolean);
     const box = el('div', '', 'card');
-    box.append(el('strong', 'Wetter in Zwickau'), ...w.time.map((d, i) => el('div', (i === 0 ? 'Heute' : i === 1 ? 'Morgen' : de(d + 'T12:00')) + ': ' + icon(w.weather_code[i]) + ' ' +
-      Math.round(w.temperature_2m_min[i]) + ' bis ' + Math.round(w.temperature_2m_max[i]) + ' °C')),
-      ...(warn.length ? [el('div', '⚠️ ' + warn.join(' · ') + '. Balkon prüfen.')] : []), el('small', 'Daten: Open-Meteo.com'));
-    $('weather').replaceChildren(box);
+    box.append(el('strong', 'Wetter in Zwickau'),
+      el('div', icon(now.weather_code) + ' ' + Math.round(now.temperature_2m) + ' °C', 'temp'),
+      el('div', 'Wind ' + Math.round(now.wind_speed_10m) + ' km/h · Böen ' + Math.round(now.wind_gusts_10m) + ' km/h · Niederschlag ' + now.precipitation + ' mm'),
+      ...d.time.map((t, i) => el('div', (i === 0 ? 'Heute' : i === 1 ? 'Morgen' : de(t + 'T12:00')) + ': ' + icon(d.weather_code[i]) + ' ' + Math.round(d.temperature_2m_min[i]) + ' bis ' + Math.round(d.temperature_2m_max[i]) + ' °C')),
+      el('small', 'Stand ' + now.time.slice(11, 16) + ' Uhr · Open-Meteo.com'));
+    const alarm = warn.length ? [el('div', '⚠️ Warnung für die nächsten 24 Stunden: ' + warn.join(' · ') + '. Balkon sichern.', 'card warn')] : [];
+    $('weather').replaceChildren(...alarm, box);
   } catch { $('weather').replaceChildren(el('div', 'Wetter gerade nicht erreichbar.', 'card')); }
 }
+setInterval(() => { if (me && !document.hidden) loadWeather(); }, 15 * 60000);
 async function allDone() {
   const data = [];
   for (let from = 0; ; from += 1000) {
@@ -582,14 +593,6 @@ $('applyAway').onclick = async () => {
     if (fail(r.error)) break;
   }
   await loadTasks(); renderWeek(); renderAway();
-};
-$('ics').onchange = async () => {
-  const file = $('ics').files[0];
-  if (!file) return;
-  const rows = parseIcs(await file.text()).filter(r => r.day >= iso(new Date()));
-  $('ics').value = '';
-  if (!rows.length) { alert('Keine kommenden Termine in der Datei gefunden.'); return; }
-  if (confirm(rows.length + ' Termine importieren?') && await saveTrash(rows)) alert('Importiert.');
 };
 $('trashAdd').onsubmit = async e => {
   e.preventDefault();

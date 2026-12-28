@@ -80,3 +80,16 @@ input.short{width:9.5em;flex:none;padding:8px}
 .bin.gelb{background:#f5c400}
 .bin.blau{background:#1d6fe8}
 .bin.bio{background:#8b5a2b}
+.bins{height:14px;gap:1px}
+.bin,.binline .bin,.row .bin{width:auto;height:auto;border:0;border-radius:0;background:none;display:inline-flex}
+.bin svg{width:13px;height:14px;stroke:#fff;stroke-width:.8}
+.binline svg,.row .bin svg{width:18px;height:19px}
+.bin.rest,.bin.gelb,.bin.blau,.bin.bio{background:none}
+.bin.rest svg{fill:#4b5563}
+.bin.gelb svg{fill:#f5c400}
+.bin.blau svg{fill:#1d6fe8}
+.bin.bio svg{fill:#8b5a2b}
+#legend{display:flex;flex-wrap:wrap;gap:14px;justify-content:center}
+.temp{font-size:2rem;font-weight:600}
+.warn{border:2px solid var(--err);font-weight:600}
+summary{color:var(--acc);margin-top:10px}
