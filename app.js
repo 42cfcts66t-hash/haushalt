@@ -297,7 +297,7 @@ async function loadWeather() {
   if (!data) return;
   $('rain').value = data.rain_mm; $('gust').value = data.gust_kmh;
   try {
-    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=50.72&longitude=12.49&current=temperature_2m,weather_code,precipitation,wind_speed_10m,wind_gusts_10m&hourly=precipitation,wind_gusts_10m&forecast_hours=24&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=3&timezone=Europe%2FBerlin');
+    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=50.72&longitude=12.49&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m&hourly=temperature_2m,weather_code,precipitation,wind_gusts_10m&forecast_hours=24&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum&forecast_days=10&timezone=Europe%2FBerlin');
     if (!res.ok) throw new Error();
     const w = await res.json(), now = w.current, h = w.hourly, d = w.daily;
     const icon = c => c === 0 ? '☀️' : c < 4 ? '⛅' : c < 50 ? '🌫️' : c < 70 || (c >= 80 && c < 83) ? '🌧️' : c < 90 ? '🌨️' : '⛈️';
@@ -313,11 +313,52 @@ async function loadWeather() {
     box.append(el('strong', 'Wetter in Zwickau'),
       el('div', icon(now.weather_code) + ' ' + Math.round(now.temperature_2m) + ' °C', 'temp'),
       el('div', 'Wind ' + Math.round(now.wind_speed_10m) + ' km/h · Böen ' + Math.round(now.wind_gusts_10m) + ' km/h · Niederschlag ' + now.precipitation + ' mm'),
-      ...d.time.map((t, i) => el('div', (i === 0 ? 'Heute' : i === 1 ? 'Morgen' : de(t + 'T12:00')) + ': ' + icon(d.weather_code[i]) + ' ' + Math.round(d.temperature_2m_min[i]) + ' bis ' + Math.round(d.temperature_2m_max[i]) + ' °C')),
-      el('small', 'Stand ' + now.time.slice(11, 16) + ' Uhr · Open-Meteo.com'));
+      ...d.time.slice(0, 3).map((t, i) => el('div', (i === 0 ? 'Heute' : i === 1 ? 'Morgen' : de(t + 'T12:00')) + ': ' + icon(d.weather_code[i]) + ' ' + Math.round(d.temperature_2m_min[i]) + ' bis ' + Math.round(d.temperature_2m_max[i]) + ' °C')),
+      el('small', 'Stand ' + now.time.slice(11, 16) + ' Uhr · Antippen für Details'));
+    box.onclick = () => go('wetter');
     const alarm = warn.length ? [el('div', '⚠️ Warnung für die nächsten 24 Stunden: ' + warn.join(' · ') + '. Balkon sichern.', 'card warn')] : [];
     $('weather').replaceChildren(...alarm, box);
+    renderSky(w, icon, warn);
+    loadAir();
   } catch { $('weather').replaceChildren(el('div', 'Wetter gerade nicht erreichbar.', 'card')); }
+}
+const TEXT = c => c === 0 ? 'Klar' : c < 3 ? 'Leicht bewölkt' : c === 3 ? 'Bedeckt' : c < 50 ? 'Nebel' : c < 60 ? 'Nieselregen' : c < 70 ? 'Regen' : c < 80 ? 'Schnee' : c < 83 ? 'Regenschauer' : c < 90 ? 'Schneeschauer' : 'Gewitter';
+const tile = (title, value, note, wide) => { const t = el('div', '', 'glass' + (wide ? ' wide' : '')); t.append(el('small', title), el('div', value, 'big'), el('small', note)); return t; };
+function renderSky(w, icon, warn) {
+  const now = w.current, h = w.hourly, d = w.daily, deg = v => Math.round(v) + '°', clock = v => v.slice(11, 16);
+  const head = el('div', '', 'head');
+  head.append(el('div', 'Zwickau', 'place'), el('div', deg(now.temperature_2m), 'huge'), el('div', TEXT(now.weather_code)),
+    el('div', 'H: ' + deg(d.temperature_2m_max[0]) + '  T: ' + deg(d.temperature_2m_min[0])));
+  const hours = el('div', '', 'glass wide hours');
+  hours.append(...h.time.map((t, i) => { const c = el('div'); c.append(el('small', i ? clock(t).slice(0, 2) + ' Uhr' : 'Jetzt'), el('div', icon(h.weather_code[i])), el('strong', deg(h.temperature_2m[i]))); return c; }));
+  const low = Math.min(...d.temperature_2m_min), span = Math.max(...d.temperature_2m_max) - low || 1;
+  const days = el('div', '', 'glass wide');
+  days.append(el('small', '10 Tage'), ...d.time.map((t, i) => {
+    const r = el('div', '', 'dayline'), bar = el('i'), fill = el('b');
+    fill.style.left = 100 * (d.temperature_2m_min[i] - low) / span + '%';
+    fill.style.width = 100 * (d.temperature_2m_max[i] - d.temperature_2m_min[i]) / span + '%';
+    bar.append(fill);
+    r.append(el('span', i ? new Date(t + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' }) : 'Heute'), el('span', icon(d.weather_code[i])), el('span', deg(d.temperature_2m_min[i])), bar, el('span', deg(d.temperature_2m_max[i])));
+    return r;
+  }));
+  const wind = tile('Wind', Math.round(now.wind_speed_10m) + ' km/h', 'Böen ' + Math.round(now.wind_gusts_10m) + ' km/h');
+  const arrow = el('div', '↑', 'compass'); arrow.style.transform = 'rotate(' + (now.wind_direction_10m + 180) + 'deg)';
+  wind.append(arrow);
+  const uv = d.uv_index_max[0];
+  $('sky').replaceChildren(head, ...(warn.length ? [el('div', '⚠️ Nächste 24 Stunden: ' + warn.join(' · '), 'glass wide')] : []), hours, days, wind,
+    tile('Gefühlt', deg(now.apparent_temperature), now.apparent_temperature < now.temperature_2m ? 'Kälter als gemessen' : 'Wie gemessen oder wärmer'),
+    tile('Sonnenuntergang', clock(d.sunset[0]), 'Aufgang ' + clock(d.sunrise[0])),
+    tile('UV-Index (heute)', String(Math.round(uv)), uv < 3 ? 'Niedrig' : uv < 6 ? 'Mäßig, Schutz sinnvoll' : 'Hoch, Schutz nötig'),
+    tile('Niederschlag heute', Math.round(d.precipitation_sum[0]) + ' mm', 'Luftfeuchte ' + now.relative_humidity_2m + ' %'),
+    el('div', '', 'glass'), el('small', 'Stand ' + clock(now.time) + ' Uhr · Daten: Open-Meteo.com (CC BY 4.0)', 'wide'));
+  $('sky').children[$('sky').children.length - 2].id = 'air';
+}
+async function loadAir() {
+  try {
+    const r = await (await fetch('https://air-quality-api.open-meteo.com/v1/air-quality?latitude=50.72&longitude=12.49&current=european_aqi')).json();
+    const q = r.current.european_aqi;
+    $('air').replaceChildren(el('small', 'Luftqualität'), el('div', String(Math.round(q)), 'big'), el('small', q <= 40 ? 'Gut' : q <= 60 ? 'Mäßig' : q <= 80 ? 'Schlecht' : 'Sehr schlecht'));
+  } catch { $('air').replaceChildren(el('small', 'Luftqualität nicht verfügbar')); }
 }
 setInterval(() => { if (me && !document.hidden) loadWeather(); }, 15 * 60000);
 async function allDone() {

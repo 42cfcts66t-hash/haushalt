@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
 <title>Haushalt</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <main>
@@ -39,6 +39,7 @@
       <div class="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="trash"></div><div id="weather"></div><div id="today"></div>
     </section>
     <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
+    <section data-tab="wetter" hidden><button class="quiet" data-go="home">‹ Zurück</button><div id="sky"></div></section>
     <section data-tab="plan" hidden><h1>Planung</h1><button class="quiet" data-go="home">‹ Zurück</button>
       <h2>Wochenplan</h2><div id="week"></div><button id="applyWeek">Plan übernehmen</button>
       <h2>Urlaub und Abwesenheit</h2>
@@ -118,6 +119,6 @@
 </form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

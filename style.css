@@ -93,3 +93,19 @@ input.short{width:9.5em;flex:none;padding:8px}
 .temp{font-size:2rem;font-weight:600}
 .warn{border:2px solid var(--err);font-weight:600}
 summary{color:var(--acc);margin-top:10px}
+#sky{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 -8px;padding:12px;border-radius:24px;color:#fff;
+background:radial-gradient(60% 90px at 20% 90px,#ffffff66,transparent),radial-gradient(55% 80px at 85% 150px,#ffffff55,transparent),radial-gradient(45% 60px at 55% 40px,#ffffff40,transparent),linear-gradient(#2f6fb8,#5b93cc 45%,#24508c)}
+#sky small{color:#e3eefc}
+.head,.wide{grid-column:1/-1;min-width:0}
+.head{text-align:center;padding:18px 0;text-shadow:0 1px 8px #0006}
+.place{font-size:1.6rem}
+.huge{font-size:5.5rem;font-weight:200;line-height:1.05}
+.glass{background:#0b2a5540;border:1px solid #ffffff30;border-radius:18px;padding:12px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.big{font-size:1.8rem}
+.hours{display:flex;gap:16px;overflow-x:auto;text-align:center}
+.hours>div{flex:none}
+.dayline{display:grid;grid-template-columns:3em 1.8em 2.4em 1fr 2.4em;gap:6px;align-items:center;padding:7px 0;border-top:1px solid #ffffff25}
+.dayline i{position:relative;height:6px;border-radius:3px;background:#0004}
+.dayline b{position:absolute;top:0;bottom:0;min-width:6px;border-radius:3px;background:linear-gradient(90deg,#7fd4ff,#ffc53d)}
+.compass{width:44px;height:44px;margin-top:6px;border:2px solid #ffffff60;border-radius:50%;display:grid;place-items:center;font-size:1.5rem}
+#weather .card{cursor:pointer}
