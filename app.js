@@ -435,12 +435,38 @@ async function loadPush() {
   pushText();
 }
 const savePrefs = async () => !fail((await db.from('notification_preferences').upsert({ user_id: me.user_id, ...Object.fromEntries(prefBoxes().map(b => [b.dataset.pref, b.checked])) })).error);
-let meals = [], pantry = [];
+let meals = [], pantry = [], shopping = [];
 async function loadMeals() {
-  const [m, p] = await Promise.all([db.from('meals').select('*').order('name'), db.from('pantry').select('*').order('expires')]);
+  const [m, p, s] = await Promise.all([db.from('meals').select('*').order('name'), db.from('pantry').select('*').order('expires'), db.from('shopping').select('*').order('created_at')]);
+  shopping = s.data || [];
+  renderShop();
   if (m.error || p.error) { $('meals').replaceChildren(el('div', 'Essensplan noch nicht eingerichtet (09_essen.sql).', 'card')); return; }
   meals = m.data; pantry = p.data;
   renderMeals(); renderCalendar();
+}
+function renderShop() {
+  $('shop').replaceChildren(...[...shopping].sort((a, b) => a.bought - b.bought).map(i => {
+    const r = el('div', '', 'card task' + (i.bought ? ' bought' : '')), b = el('button', i.bought ? '↺' : '✓', 'ghost');
+    b.setAttribute('aria-label', i.bought ? 'Doch noch kaufen' : 'Gekauft');
+    b.onclick = () => change2(db.from('shopping').update({ bought: !i.bought }).eq('id', i.id));
+    r.append(el('div', i.name), b);
+    return r;
+  }));
+  $('shopClear').hidden = !shopping.some(i => i.bought);
+}
+// KI ergänzt fehlende Zutaten, in Paketen wegen des Gratis-Limits
+let filling = false;
+async function fillIngredients() {
+  const open = meals.filter(m => !m.ingredients && !m.done).slice(0, 20);
+  if (filling || !open.length) return;
+  filling = true;
+  try {
+    const { data } = await db.functions.invoke('swift-handler', { body: { messages: [{ role: 'user', content:
+      'Nenne für jedes Gericht die typischen Hauptzutaten. Nutze keine Werkzeuge. Antworte nur mit einer Zeile je Gericht im Format "Nummer: Zutat, Zutat".\n' + open.map((m, i) => (i + 1) + '. ' + m.name).join('\n') }] } });
+    const found = String(data?.reply || '').split('\n').map(l => l.replace(/\*/g, '').match(/^\s*(\d+)\s*[:.)]\s*(.+,.+)$/)).filter(x => x && open[x[1] - 1]);
+    for (const x of found) await db.from('meals').update({ ingredients: x[2].trim().slice(0, 300) }).eq('id', open[x[1] - 1].id);
+    if (found.length) await loadMeals();
+  } catch {} finally { filling = false; }
 }
 async function change2(query) { if (!fail((await query).error)) await loadMeals(); }
 // welche der bald fälligen Lebensmittel stecken im Gericht?
@@ -454,15 +480,20 @@ function renderMeals() {
     return r;
   }));
   $('askMeals').hidden = !pantry.length;
-  const sorted = [...meals].sort((a, b) => uses(b).length - uses(a).length || (a.planned || '9999').localeCompare(b.planned || '9999'));
+  const sorted = meals.filter(m => $('showCooked').checked || !m.done).sort((a, b) => uses(b).length - uses(a).length || (a.planned || '9999').localeCompare(b.planned || '9999'));
   $('meals').replaceChildren(...(sorted.length ? sorted.map(m => {
     const c = el('div', '', 'card'), hit = uses(m), row = el('div', '', 'row'), date = el('input'), cooked = el('button', 'Gekocht', 'ghost'), x = el('button', '✕', 'ghost');
+    if (m.done) cooked.textContent = 'Wieder kochen';
     c.append(el('strong', '🍲 ' + m.name), el('small', m.ingredients || 'Keine Zutaten eingetragen'));
+    c.children[1].onclick = () => {
+      const text = prompt('Zutaten für ' + m.name + ' (mit Komma getrennt)', m.ingredients);
+      if (text !== null) change2(db.from('meals').update({ ingredients: text.trim().slice(0, 300) }).eq('id', m.id));
+    };
     if (hit.length) c.append(el('div', '✅ Verwertet: ' + hit.map(p => p.name).join(', '), 'hit'));
     if (m.last_cooked) c.append(el('small', 'Zuletzt gekocht ' + de(m.last_cooked + 'T12:00')));
     date.type = 'date'; date.value = m.planned || ''; date.setAttribute('aria-label', 'Kochen am');
     date.onchange = () => change2(db.from('meals').update({ planned: date.value || null }).eq('id', m.id));
-    cooked.onclick = () => change2(db.from('meals').update({ planned: null, last_cooked: iso(new Date()) }).eq('id', m.id));
+    cooked.onclick = () => change2(db.from('meals').update(m.done ? { done: false } : { done: true, planned: null, last_cooked: iso(new Date()) }).eq('id', m.id));
     x.setAttribute('aria-label', 'Gericht löschen');
     x.onclick = () => { if (confirm(m.name + ' löschen?')) change2(db.from('meals').delete().eq('id', m.id)); };
     row.append(date, cooked, x); c.append(row);
@@ -471,7 +502,9 @@ function renderMeals() {
   const next = meals.filter(m => m.planned >= iso(new Date())).sort((a, b) => a.planned.localeCompare(b.planned)).slice(0, 4);
   const box = el('div', '', 'card');
   box.append(el('strong', 'Essensplan'), ...(next.length ? next.map(m => el('div', (m.planned === iso(new Date()) ? 'Heute' : new Date(m.planned + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })) + ': ' + m.name)) : [el('div', 'Noch nichts geplant.')]), el('small', 'Antippen zum Planen'));
-  box.onclick = () => go('meals');
+  const todo = shopping.filter(i => !i.bought).length;
+  if (todo) box.append(el('div', '🛒 ' + todo + ' auf der Einkaufsliste'));
+  box.onclick = () => { go('meals'); fillIngredients(); };
   $('mealsHome').replaceChildren(box);
 }
 async function allDone() {
@@ -539,7 +572,7 @@ async function load() {
   options('fwho', [['', 'Alle Personen'], ...members.map(m => [m.id, m.display_name]), ['none', 'Nicht zugewiesen']], $('fwho').value);
   if (!await loadTasks()) return;
   channel ||= db.channel('tasks').on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, loadTasks).subscribe();
-  window.mealChannel ||= db.channel('meals').on('postgres_changes', { event: '*', schema: 'public', table: 'meals' }, loadMeals).on('postgres_changes', { event: '*', schema: 'public', table: 'pantry' }, loadMeals).subscribe();
+  window.mealChannel ||= db.channel('meals').on('postgres_changes', { event: '*', schema: 'public', table: 'meals' }, loadMeals).on('postgres_changes', { event: '*', schema: 'public', table: 'pantry' }, loadMeals).on('postgres_changes', { event: '*', schema: 'public', table: 'shopping' }, loadMeals).subscribe();
   show('app');
   loadPush();
   loadMeals();
@@ -804,7 +837,29 @@ $('mealAdd').onsubmit = async e => {
   e.preventDefault();
   await change2(db.from('meals').insert({ household_id: me.household_id, name: $('mname').value.trim(), ingredients: $('ming').value.trim() }));
   $('mealAdd').reset();
+  fillIngredients();
 };
+const lines = () => [...new Set($('bulk').value.split('\n').map(l => l.replace(/^[\s\-–•○◦*\[\]]+/, '').trim().slice(0, 80)).filter(Boolean))];
+async function bulk(table, have) {
+  const known = new Set(have.map(x => x.name.toLowerCase()));
+  const rows = lines().filter(n => !known.has(n.toLowerCase())).map(name => ({ household_id: me.household_id, name }));
+  if (!rows.length) { alert('Nichts Neues gefunden.'); return; }
+  if (!confirm(rows.length + ' Einträge übernehmen?')) return;
+  const { error } = await db.from(table).insert(rows);
+  if (fail(error)) return;
+  $('bulk').value = '';
+  await loadMeals();
+  if (table === 'meals') fillIngredients();
+}
+$('bulkMeals').onclick = () => bulk('meals', meals);
+$('bulkShop').onclick = () => bulk('shopping', shopping);
+$('shopAdd').onsubmit = async e => {
+  e.preventDefault();
+  await change2(db.from('shopping').insert({ household_id: me.household_id, name: $('sname').value.trim() }));
+  $('shopAdd').reset();
+};
+$('shopClear').onclick = () => change2(db.from('shopping').delete().eq('bought', true));
+$('showCooked').onchange = renderMeals;
 $('askMeals').onclick = () => { $('q').value = 'Welche Gerichte können wir mit folgendem kochen: ' + pantry.map(p => p.name).join(', ') + '?'; go('ai'); };
 $('new').onclick = () => openEdit(null);
 $('edit').firstElementChild.onsubmit = async e => {

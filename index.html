@@ -8,7 +8,7 @@
 <title>Haushalt</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body>
 <main>
@@ -42,11 +42,14 @@
     </section>
     <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
     <section data-tab="wetter" hidden><button class="quiet" data-go="home">‹ Zurück</button><div id="sky"></div></section>
-    <section data-tab="meals" hidden><h1>Essensplan</h1><button class="quiet" data-go="home">‹ Zurück</button>
+    <section data-tab="meals" hidden><h1>Essen und Einkauf</h1><button class="quiet" data-go="home">‹ Zurück</button>
+      <h2>Einkaufsliste</h2><form id="shopAdd" class="row"><input id="sname" placeholder="Was fehlt?" maxlength="80" required><button aria-label="Hinzufügen">+</button></form>
+      <div id="shop"></div><button class="quiet" id="shopClear" hidden>Gekaufte entfernen</button>
       <h2>Bald verbrauchen</h2><form id="pantryAdd" class="row"><input id="pname" placeholder="Lebensmittel" minlength="2" maxlength="60" required><input id="pdate" type="date" class="short" aria-label="Haltbar bis"><button aria-label="Hinzufügen">+</button></form>
       <div id="pantry"></div><button class="ghost" id="askMeals" hidden>KI nach Rezeptideen fragen</button>
-      <h2>Unsere Gerichte</h2><form id="mealAdd"><input id="mname" placeholder="Gericht" maxlength="80" required><input id="ming" placeholder="Zutaten, mit Komma getrennt" maxlength="300"><button>Zur Liste</button></form>
-      <div id="meals"></div></section>
+      <h2>Unsere Gerichte</h2><label class="switch">Gekochte anzeigen<input type="checkbox" role="switch" id="showCooked"></label><form id="mealAdd"><input id="mname" placeholder="Gericht" maxlength="80" required><input id="ming" placeholder="Zutaten (leer = KI ergänzt)" maxlength="300"><button>Zur Liste</button></form>
+      <div id="meals"></div>
+      <details class="card acc"><summary>Liste einfügen</summary><small>Ein Eintrag pro Zeile, z. B. aus Erinnerungen kopiert</small><textarea id="bulk" rows="6"></textarea><button id="bulkMeals">Als Gerichte übernehmen</button><button id="bulkShop" class="ghost">Als Einkaufsliste übernehmen</button></details></section>
     <section data-tab="plan" hidden><h1>Planung</h1><button class="quiet" data-go="home">‹ Zurück</button>
       <h2>Wochenplan</h2><div id="week"></div><button id="applyWeek">Plan übernehmen</button>
       <h2>Urlaub und Abwesenheit</h2>
@@ -133,6 +136,6 @@
 </form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
