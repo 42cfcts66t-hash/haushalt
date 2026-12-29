@@ -34,7 +34,9 @@ function card(t) {
   }
   return c;
 }
-const BLOCKS = { late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
+// feste Elemente der Übersicht: werden verschoben oder versteckt, nie entfernt
+const FIXED = { tiles: 'tiles', plan: 'openPlan', trash: 'trash', weather: 'weather' };
+const BLOCKS = { tiles: 'Zähler', plan: 'Woche planen und Urlaub', trash: 'Müllabholung', weather: 'Wetter', late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
 let layout = Object.keys(BLOCKS).map(id => ({ id, on: true })), cats = [], done = [], cursor = new Date(), picked = iso(new Date()), weekly = false;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const monday = d => addDays(d, -((d.getDay() + 6) % 7));
@@ -80,7 +82,9 @@ function renderCalendar() {
 function renderHome() {
   $('open').textContent = tasks.filter(t => t.status === 'active').length;
   $('due0').textContent = tasks.filter(t => group(t) === 'Heute').length;
-  const nodes = layout.filter(b => b.on).flatMap(b => {
+  const nodes = layout.flatMap(b => {
+    if (FIXED[b.id]) { const e = $(FIXED[b.id]); e.hidden = !b.on; return [e]; }
+    if (!b.on) return [];
     if (b.id === 'cal') return [el('h2', BLOCKS.cal), weekRow(monday(new Date()))];
     if (b.id === 'stats') {
       const c = el('button', 'Statistik ansehen', 'ghost');
@@ -361,6 +365,25 @@ async function loadAir() {
   } catch { $('air').replaceChildren(el('small', 'Luftqualität nicht verfügbar')); }
 }
 setInterval(() => { if (me && !document.hidden) loadWeather(); }, 15 * 60000);
+let vapid, subscription;
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const prefBoxes = () => [...document.querySelectorAll('[data-pref]')];
+function pushText() {
+  $('pushState').textContent = !canPush ? 'Bitte zuerst zum Home-Bildschirm hinzufügen und von dort öffnen.' : subscription ? 'Auf diesem Gerät aktiv' : 'Auf diesem Gerät aus';
+  $('pushOn').textContent = subscription ? 'Auf diesem Gerät ausschalten' : 'Auf diesem Gerät aktivieren';
+  $('pushOn').disabled = !canPush; $('pushTest').disabled = !subscription;
+}
+async function loadPush() {
+  const { data } = await db.from('notification_preferences').select('*').maybeSingle();
+  prefBoxes().forEach(b => b.checked = data ? data[b.dataset.pref] : true);
+  if (canPush) {
+    const reg = await navigator.serviceWorker.register('sw.js');
+    subscription = Notification.permission === 'granted' ? await reg.pushManager.getSubscription() : null;
+    vapid = (await db.functions.invoke('smooth-function', { body: {} })).data?.key;
+  }
+  pushText();
+}
+const savePrefs = async () => !fail((await db.from('notification_preferences').upsert({ user_id: me.user_id, ...Object.fromEntries(prefBoxes().map(b => [b.dataset.pref, b.checked])) })).error);
 async function allDone() {
   const data = [];
   for (let from = 0; ; from += 1000) {
@@ -379,7 +402,10 @@ async function loadTasks() {
   if (fail(t.error || c.error || l.error)) return false;
   tasks = t.data; done = c.data;
   const saved = l.data[0]?.layout || [];
-  if (saved.length) layout = [...saved.filter(x => BLOCKS[x.id]), ...layout.filter(x => !saved.some(y => y.id === x.id))];
+  if (saved.length) {
+    const fresh = layout.filter(x => !saved.some(y => y.id === x.id));
+    layout = [...fresh.filter(x => FIXED[x.id]), ...saved.filter(x => BLOCKS[x.id]), ...fresh.filter(x => !FIXED[x.id])];
+  }
   renderAll();
   return true;
 }
@@ -424,6 +450,7 @@ async function load() {
   if (!await loadTasks()) return;
   channel ||= db.channel('tasks').on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, loadTasks).subscribe();
   show('app');
+  loadPush();
   loadTrash();
   loadWeather();
 }
@@ -648,6 +675,31 @@ $('limits').onsubmit = async e => {
   e.preventDefault();
   const { error } = await db.from('household_settings').update({ rain_mm: Number($('rain').value), gust_kmh: Number($('gust').value) }).eq('household_id', me.household_id);
   if (!fail(error)) { await loadWeather(); alert('Gespeichert.'); }
+};
+prefBoxes().forEach(b => b.onchange = savePrefs);
+$('pushOn').onclick = async () => {
+  try {
+    if (subscription) {
+      await db.from('push_subscriptions').delete().eq('endpoint', subscription.endpoint);
+      await subscription.unsubscribe(); subscription = null;
+    } else {
+      // Erlaubnis muss direkt beim Antippen erfragt werden
+      if (await Notification.requestPermission() !== 'granted') { alert('Mitteilungen wurden nicht erlaubt.'); return; }
+      if (!vapid) { alert('Die Push-Funktion ist noch nicht erreichbar.'); return; }
+      const reg = await navigator.serviceWorker.ready;
+      const key = Uint8Array.from(atob(vapid.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const k = sub.toJSON().keys;
+      const { error } = await db.from('push_subscriptions').upsert({ endpoint: sub.endpoint, user_id: me.user_id, p256dh: k.p256dh, auth: k.auth });
+      if (fail(error) || !await savePrefs()) return;
+      subscription = sub;
+    }
+  } catch (e) { fail(e); }
+  pushText();
+};
+$('pushTest').onclick = async () => {
+  const { data, error } = await db.functions.invoke('smooth-function', { body: { action: 'test' } });
+  alert(error || data.error ? 'Fehler: ' + (error?.message || data.error) : data.sent ? 'Gesendet.' : 'Keine Nachricht zugestellt.');
 };
 $('new').onclick = () => openEdit(null);
 $('edit').firstElementChild.onsubmit = async e => {

@@ -6,7 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Haushalt">
 <title>Haushalt</title>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 <main>
@@ -36,7 +38,7 @@
       <p class="sub" id="house"></p>
       <h1 id="hello"></h1>
       <p class="sub" id="date"></p>
-      <div class="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="trash"></div><div id="weather"></div><div id="today"></div>
+      <div class="tiles" id="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="trash"></div><div id="weather"></div><div id="today"></div>
     </section>
     <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
     <section data-tab="wetter" hidden><button class="quiet" data-go="home">‹ Zurück</button><div id="sky"></div></section>
@@ -58,9 +60,16 @@
         <details><summary>Einzelnen Termin korrigieren</summary><form id="trashAdd"><label>Tonne<select id="ttype"><option>Restmüll</option><option>Biotonne</option><option>Gelbe Tonne</option><option>Papier</option></select></label><input id="tday" type="date" required><label class="row"><input id="trepeat" type="checkbox"><span>Alle 14 Tage bis Jahresende</span></label><button>Hinzufügen</button></form>
         <div id="tlist"></div></details></div>
       <form class="card" id="limits"><strong>Wetterwarnung ab</strong><label>Regen in 24 Stunden (mm)<input id="rain" type="number" min="1" required></label><label>Böen (km/h)<input id="gust" type="number" min="10" required></label><button>Speichern</button></form>
+      <div class="card"><strong>Benachrichtigungen</strong><small id="pushState"></small>
+        <label class="row"><input type="checkbox" data-pref="trash"><span>Müll am Vorabend (18 Uhr)</span></label>
+        <label class="row"><input type="checkbox" data-pref="due"><span>Heute fällige Aufgaben (8 Uhr)</span></label>
+        <label class="row"><input type="checkbox" data-pref="weather"><span>Wetterwarnung 24 h vorher</span></label>
+        <label class="row"><input type="checkbox" data-pref="weekly"><span>Wochenübersicht (So 18 Uhr)</span></label>
+        <div class="row"><button type="button" id="pushOn">Auf diesem Gerät aktivieren</button></div>
+        <div class="row"><button type="button" class="ghost" id="pushTest">Testnachricht</button></div></div>
       <button id="rename">Namen ändern</button>
       <button id="pwOpen">Passwort ändern</button>
-      <p class="sub">Version 1.1</p>
+      <p class="sub">Version 1.2</p>
       <button id="logout" class="quiet">Abmelden</button>
     </section>
     <nav>
@@ -119,6 +128,6 @@
 </form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>
