@@ -18,10 +18,12 @@ function group(t) {
   if (t.next_due_date === today) return 'Heute';
   return t.next_due_date <= iso(new Date(Date.now() + 7 * 864e5)) ? 'Nächste 7 Tage' : 'Später';
 }
+const SYMBOLS = [['saug|staub', '🧹'], ['wisch|boden', '🧽'], ['fenster|spiegel', '🪟'], ['bett|matratze', '🛏️'], ['wäsche|wasch|bügel|handtuch', '🧺'], ['toilette', '🚽'], ['dusch|bad|wanne', '🛁'], ['müll|tonne|altglas|papier|pfand|sack', '🗑️'], ['pflanz|gieß|balkon|blume', '🪴'], ['einkauf|getränk|vorr', '🛒'], ['koch|herd|backofen|essen', '🍳'], ['kühl|gefrier|lebensmittel', '🧊'], ['spül|geschirr|küche', '🍽️'], ['rechnung|budget|vertr|versicher|steuer|post', '📄'], ['reifen|auto', '🚗'], ['filter|entkalk|rauch|heizkörper|wartung', '🔧']];
+const sym = title => SYMBOLS.find(([re]) => new RegExp(re, 'i').test(title))?.[1] || '✅';
 function card(t) {
   const g = group(t), c = el('div', '', 'card task' + (g === 'Überfällig' ? ' late' : ''));
   const box = el('div');
-  box.append(el('strong', (t.priority === 'urgent' ? '❗ ' : '') + t.title),
+  box.append(el('strong', sym(t.title) + ' ' + (t.priority === 'urgent' ? '❗ ' : '') + t.title),
     el('small', [t.next_due_date ? 'Fällig ' + de(t.next_due_date) : t.suggested_due_date ? 'Vorschlag ' + de(t.suggested_due_date) : 'Ohne Termin', who(t)].join(' · ')),
     el('small', t.last_completed_at ? 'Zuletzt ' + de(t.last_completed_at) + (nameOf(t.last_completed_by) ? ' von ' + nameOf(t.last_completed_by) : '') : 'Noch nie erledigt'));
   box.onclick = () => openEdit(t);
@@ -54,6 +56,9 @@ function dayButton(d, dim) {
   const bins = el('span', '', 'bins');
   bins.append(...pickups.filter(p => p.day === key).map(p => dot(p.title)));
   b.append(bins);
+  const gone = onVacation(key), stripes = el('span', '', 'vac');
+  stripes.append(...gone.map(a => { const x = el('i'); x.style.background = personColor(a.member_id); x.title = nameOf(a.member_id) + ' im Urlaub'; return x; }));
+  b.append(stripes);
   b.onclick = () => { picked = key; renderCalendar(); go('calendar'); };
   return b;
 }
@@ -72,11 +77,12 @@ function renderCalendar() {
   g.append(...['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => el('small', x)));
   for (let i = 0; i < count; i++) { const d = addDays(start, i); g.append(dayButton(d, !weekly && d.getMonth() !== cursor.getMonth())); }
   $('grid').replaceChildren(g);
-  $('legend').replaceChildren(...['Restmüll', 'Gelbe Tonne', 'Papier'].map(t => binLine(t, t)));
+  $('legend').replaceChildren(...['Restmüll', 'Gelbe Tonne', 'Papier'].map(t => binLine(t, t)), ...members.map(m => { const r = el('div', '', 'binline'), x = el('i', '', 'key'); x.style.background = personColor(m.id); r.append(x, el('span', 'Urlaub ' + m.display_name)); return r; }));
   const due = tasks.filter(t => t.status === 'active' && t.next_due_date === picked).map(card);
   const did = done.filter(c => iso(new Date(c.completed_at)) === picked).map(c =>
     el('div', '✓ ' + (tasks.find(t => t.id === c.task_id)?.title || 'Archivierte Aufgabe') + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben'), 'card'));
   did.push(...pickups.filter(p => p.day === picked).map(p => { const c = el('div', '', 'card'); c.append(binLine(p.title, p.title + ' wird abgeholt')); return c; }));
+  did.push(...onVacation(picked).map(a => el('div', '✈️ ' + nameOf(a.member_id) + ' ist im Urlaub', 'card')));
   $('dayList').replaceChildren(el('h2', de(picked + 'T12:00')), ...(due.length + did.length ? [...due, ...did] : [el('div', 'Keine Einträge.', 'card')]));
 }
 function renderHome() {
@@ -175,7 +181,7 @@ function renderLibrary() {
     const items = open.filter(x => x.category_id === c.id);
     return items.length ? [el('h2', c.name), ...items.map(x => {
       const box = el('div', '', 'card task'), text = el('div'), add = el('button', 'Aktivieren'), no = el('button', '✕', 'ghost');
-      text.append(el('strong', x.title), el('small', x.description + (x.interval_days ? ' · alle ' + x.interval_days + ' Tage' : ' · bei Bedarf')));
+      text.append(el('strong', sym(x.title) + ' ' + x.title), el('small', x.description + (x.interval_days ? ' · alle ' + x.interval_days + ' Tage' : ' · bei Bedarf')));
       add.onclick = async () => {
         add.disabled = true;
         const { error } = await db.from('tasks').insert({ household_id: me.household_id, library_id: x.id, title: x.title, description: x.description,
@@ -200,6 +206,46 @@ function renderLibrary() {
     })] : [];
   }));
 }
+function renderChart() {
+  const per = $('sper').value, by = $('sby').value, type = $('stype').value, now = new Date();
+  const list = done.filter(c => { const d = new Date(c.completed_at); return per === 'all' || (per === '30' ? now - d < 30 * 864e5 : d.getFullYear() === now.getFullYear() && (per === 'y' || d.getMonth() === now.getMonth())); });
+  const keyOf = c => by === 'person' ? nameOf(c.completed_by) || 'Nicht angegeben' : by === 'task' ? titleOf(c) : cats.find(k => k.id === (tasks.find(t => t.id === c.task_id) || c.tasks)?.category_id)?.name || 'Ohne Kategorie';
+  const count = items => items.reduce((m, c) => m.set(keyOf(c), (m.get(keyOf(c)) || 0) + 1), new Map());
+  let data = [...count(type === 'time' ? done : list)].sort((a, b) => b[1] - a[1]);
+  if (data.length > 8) data = by === 'task' ? data.slice(0, 8) : [...data.slice(0, 7), ['Übrige', data.slice(7).reduce((s, x) => s + x[1], 0)]];
+  const color = i => COLORS[i % COLORS.length], total = data.reduce((s, x) => s + x[1], 0);
+  const box = el('div', '', 'card');
+  $('sper').disabled = type === 'time';
+  $('chart').replaceChildren(box);
+  if (!total) { box.append(el('div', 'Noch keine Daten für diese Auswahl.')); return; }
+  const legend = data.map(([name, n], i) => { const r = el('div', '', 'binline'), x = el('i', '', 'key'); x.style.background = color(i); r.append(x, el('span', name + ': ' + n + ' (' + Math.round(100 * n / total) + ' %)')); return r; });
+  if (type === 'pie') {
+    let sum = 0;
+    const pie = el('div', '', 'pie');
+    pie.style.background = 'conic-gradient(' + data.map(([, n], i) => color(i) + ' ' + 100 * sum / total + '% ' + 100 * (sum += n) / total + '%').join(',') + ')';
+    pie.append(el('b', String(total)));
+    box.append(pie, ...legend);
+  } else if (type === 'bar') {
+    box.append(...data.map(([name, n], i) => { const r = el('div', '', 'hbar'), track = el('div'), fill = el('i'); fill.style.width = 100 * n / data[0][1] + '%'; fill.style.background = color(i); track.append(fill); r.append(el('small', name + ': ' + n), track); return r; }));
+  } else {
+    const months = [...Array(12)].map((_, i) => new Date(now.getFullYear(), now.getMonth() - 11 + i, 1));
+    const parts = months.map(m => count(done.filter(c => { const d = new Date(c.completed_at); return d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth(); })));
+    const sums = parts.map(p => [...p.values()].reduce((a, b) => a + b, 0)), max = Math.max(1, ...sums);
+    const names = data.map(x => x[0]);
+    const cols = el('div', '', 'cols');
+    cols.append(...months.map((m, i) => {
+      const col = el('div'), stack = el('div');
+      names.forEach((name, k) => { const n = name === 'Übrige' ? [...parts[i]].filter(([key]) => !names.includes(key)).reduce((s, x) => s + x[1], 0) : parts[i].get(name) || 0; if (n) { const seg = el('i'); seg.style.height = 120 * n / max + 'px'; seg.style.background = color(k); stack.append(seg); } });
+      col.append(el('small', sums[i] ? String(sums[i]) : ''), stack, el('small', m.toLocaleDateString('de-DE', { month: 'narrow' })));
+      return col;
+    }));
+    box.append(cols, ...legend);
+  }
+}
+for (const id of ['sper', 'sby', 'stype']) {
+  try { const v = localStorage.getItem(id); if (v) $(id).value = v; } catch {}
+  $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch {} renderChart(); };
+}
 function renderStats() {
     const people = [...members.map(m => [m.id, m.display_name]), [null, 'Nicht angegeben']];
   const shares = list => people.map(([id, name]) => {
@@ -212,7 +258,8 @@ function renderStats() {
     for (let i = 1; i < times.length; i++) gaps.push((times[i] - times[i - 1]) / 864e5);
   }
   const box = (title, rows) => { const c = el('div', '', 'card'); c.append(el('strong', title), ...rows); return c; };
-  $('stats').replaceChildren(
+  renderChart();
+  $('nums').replaceChildren(
     box('Aktuell', [el('div', 'Offene Aufgaben: ' + tasks.filter(t => t.status === 'active').length),
       el('div', 'Überfällig: ' + tasks.filter(t => group(t) === 'Überfällig').length),
       el('div', 'Ø Abstand zwischen Erledigungen: ' + (gaps.length ? (gaps.reduce((a, b) => a + b) / gaps.length).toFixed(1).replace('.', ',') + ' Tage' : 'noch keine Daten'))]),
@@ -231,7 +278,7 @@ const titleOf = c => tasks.find(t => t.id === c.task_id)?.title || c.tasks?.titl
 function renderLog() {
   $('log').replaceChildren(...(done.length ? done.map(c => {
     const box = el('div', '', 'card task'), text = el('div'), edit = el('button', 'Ändern', 'ghost');
-    text.append(el('strong', titleOf(c)), el('small', de(c.completed_at) + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben') + (c.note ? ' · ' + c.note : '')));
+    text.append(el('strong', sym(titleOf(c)) + ' ' + titleOf(c)), el('small', de(c.completed_at) + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben') + (c.note ? ' · ' + c.note : '')));
     edit.onclick = () => openEntry(c);
     box.append(text, edit);
     return box;
@@ -258,7 +305,10 @@ async function change(args) {
 }
 function renderList() { render('list', ['Überfällig', 'Heute', 'Nächste 7 Tage', 'Termin bestätigen', 'Später', 'Ohne Termin', 'Erledigt'], filtered()); }
 function renderAll() { renderHome(); renderList(); renderCalendar(); renderLayout(); renderLibrary(); renderStats(); renderLog(); }
-let pickups = [];
+let pickups = [], vacations = [];
+const COLORS = ['#1f63e0', '#e0568a', '#f5a300', '#2a9d6f', '#8b5cf6', '#0ea5b7', '#d9480f', '#6b7280'];
+const personColor = id => COLORS[Math.max(0, members.findIndex(m => m.id === id))];
+const onVacation = key => vacations.filter(a => a.starts <= key && a.ends >= key);
 const BINS = { 'Restmüll': 'rest', 'Gelbe Tonne': 'gelb', 'Papier': 'blau', 'Biotonne': 'bio' };
 // Mülltonne in der Farbe der Tonne
 const dot = title => {
@@ -387,7 +437,7 @@ const savePrefs = async () => !fail((await db.from('notification_preferences').u
 async function allDone() {
   const data = [];
   for (let from = 0; ; from += 1000) {
-    const r = await db.from('task_completions').select('*, tasks(title)').order('completed_at', { ascending: false }).order('id').range(from, from + 999);
+    const r = await db.from('task_completions').select('*, tasks(title, category_id)').order('completed_at', { ascending: false }).order('id').range(from, from + 999);
     if (r.error) return r;
     data.push(...r.data);
     if (r.data.length < 1000) return { data };
@@ -451,6 +501,7 @@ async function load() {
   channel ||= db.channel('tasks').on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, loadTasks).subscribe();
   show('app');
   loadPush();
+  loadPlan();
   loadTrash();
   loadWeather();
 }
@@ -629,10 +680,11 @@ function renderAway() {
   $('applyAway').hidden = !nodes.length;
 }
 async function loadPlan() {
-  const { data, error } = await db.from('absences').select('*').gte('ends', day(0)).order('starts');
+  const { data, error } = await db.from('absences').select('*').order('starts');
   if (fail(error)) return;
-  absences = data;
-  renderWeek(); renderAway();
+  vacations = data;
+  absences = data.filter(a => a.ends >= day(0));
+  renderWeek(); renderAway(); renderCalendar();
 }
 $('openPlan').onclick = () => {
   options('awho', [...members.map(m => [m.id, m.display_name]), ...(members.length > 1 ? [['both', 'Wir beide']] : [])], me.id);

@@ -110,3 +110,16 @@ background:radial-gradient(60% 90px at 20% 90px,#ffffff66,transparent),radial-gr
 .compass{width:44px;height:44px;margin-top:6px;border:2px solid #ffffff60;border-radius:50%;display:grid;place-items:center;font-size:1.5rem}
 #weather .card{cursor:pointer}
 #tiles[hidden]{display:none!important}
+.vac{display:flex;gap:1px;height:4px;margin:2px 4px 0}
+.vac i{flex:1;border-radius:2px;outline:1px solid #fff8}
+.key{width:14px;height:14px;border-radius:4px;flex:none}
+.card label{margin-bottom:8px}
+.pie{width:190px;height:190px;border-radius:50%;margin:6px auto 14px;display:grid;place-items:center}
+.pie b{width:100px;height:100px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:2rem}
+.hbar{margin:8px 0}
+.hbar div{height:12px;border-radius:6px;background:#8883;overflow:hidden}
+.hbar i{display:block;height:100%}
+.cols{display:flex;gap:4px;align-items:flex-end;text-align:center;margin-bottom:10px}
+.cols>div{flex:1;min-width:0}
+.cols>div>div{display:flex;flex-direction:column-reverse}
+.cols i{display:block}
