@@ -18,7 +18,7 @@ function group(t) {
   if (t.next_due_date === today) return 'Heute';
   return t.next_due_date <= iso(new Date(Date.now() + 7 * 864e5)) ? 'Nächste 7 Tage' : 'Später';
 }
-const SYMBOLS = [['saug|staub', '🧹'], ['wisch|boden', '🧽'], ['fenster|spiegel', '🪟'], ['bett|matratze', '🛏️'], ['wäsche|wasch|bügel|handtuch', '🧺'], ['toilette', '🚽'], ['dusch|bad|wanne', '🛁'], ['müll|tonne|altglas|papier|pfand|sack', '🗑️'], ['pflanz|gieß|balkon|blume', '🪴'], ['einkauf|getränk|vorr', '🛒'], ['koch|herd|backofen|essen', '🍳'], ['kühl|gefrier|lebensmittel', '🧊'], ['spül|geschirr|küche', '🍽️'], ['rechnung|budget|vertr|versicher|steuer|post', '📄'], ['reifen|auto', '🚗'], ['filter|entkalk|rauch|heizkörper|wartung', '🔧']];
+const SYMBOLS = [['staubsaugerfilter|flusensieb|spülersieb|dunstabzug', '⚙️'], ['wocheneinkauf|einkauf', '🛒'], ['essensplan|wochenplan', '📝'], ['winterreifen|reifen', '🛞'], ['auto\\b|tanken', '🚗'], ['weihnacht', '🎄'], ['geschenk', '🎁'], ['rauchmelder', '🚨'], ['router|update', '📶'], ['foto', '📷'], ['passw', '🔑'], ['steuer|beleg', '🧾'], ['rechnung|budget|finanz', '💶'], ['vertr|versicher|unterlagen|post\\b|post und', '📄'], ['daten sichern|haushaltsdaten|backup', '💾'], ['apotheke|medikament', '💊'], ['toilettenpapier', '🧻'], ['getränk', '🥤'], ['drogerie|putzmittel|waschmittel', '🧴'], ['klarspüler|spülmaschinensalz', '🧂'], ['batterie', '🔋'], ['elektroschrott', '🔌'], ['sperrmüll', '🛋️'], ['altglas', '🍾'], ['pfand|gelbe|verpackung', '♻️'], ['papier', '📦'], ['bio', '🍂'], ['müll', '🗑️'], ['gieß', '💧'], ['düng|umtopf|pflanz|balkonkästen|verblüht|blume', '🪴'], ['schädling', '🐛'], ['insekt|spinn', '🕸️'], ['winterfest', '❄️'], ['frühlingsfit|frühjahr', '🌷'], ['ablauf|abfluss', '🚰'], ['balkonmöbel', '🪑'], ['balkon', '🌿'], ['kaffee', '☕'], ['wasserkocher', '🫖'], ['duschkopf', '🚿'], ['insekt', '🦟'], ['vorhäng', '🪟'], ['zahnbürste', '🪥'], ['duschkopf|entkalk', '🫧'], ['toilette|wc\\b', '🚽'], ['waschbecken|spüle reinigen', '🚰'], ['badewanne', '🛁'], ['dusch', '🚿'], ['spiegel', '🪞'], ['fliesen|silikon|fugen', '🧱'], ['badschrank', '🧴'], ['badematte', '🛁'], ['bettwäsche|matratze|schlafzimmer', '🛏️'], ['bügel', '👔'], ['schuh', '👟'], ['jacke|winterkleidung', '🧥'], ['sommerkleidung|kleiderschrank', '👕'], ['handtuch|handtücher', '🧖'], ['kissen|decken waschen', '🛌'], ['wäsche zusammen', '🧦'], ['waschmaschine', '🫧'], ['wäsche|waschen', '🧺'], ['geschirr|küche aufräumen', '🍽️'], ['arbeitsfläche', '🧽'], ['herd|kochen', '🍳'], ['backofen|backen', '🥧'], ['mikrowelle', '♨️'], ['gefrier', '🧊'], ['kühlschrank', '❄️'], ['wasserkocher', '🫖'], ['kaffee', '☕'], ['lebensmittel|vorrat', '🥫'], ['küchenschr', '🗄️'], ['fenster', '🪟'], ['tür', '🚪'], ['lichtschalter|lampe', '💡'], ['heizkörper', '🌡️'], ['lüften|ventilator', '🌬️'], ['teppich|sofa', '🛋️'], ['vorhäng', '🪟'], ['keller', '📦'], ['flur', '🚪'], ['wohnzimmer|aufräumen', '🧺'], ['fußleiste|staub wischen', '🪶'], ['saug|staub', '🧹'], ['fegen', '🧹'], ['wisch|boden', '🪣'], ['filter|wartung|reparier', '🔧']];
 const sym = title => SYMBOLS.find(([re]) => new RegExp(re, 'i').test(title))?.[1] || '✅';
 function card(t) {
   const g = group(t), c = el('div', '', 'card task' + (g === 'Überfällig' ? ' late' : ''));
@@ -37,8 +37,8 @@ function card(t) {
   return c;
 }
 // feste Elemente der Übersicht: werden verschoben oder versteckt, nie entfernt
-const FIXED = { tiles: 'tiles', plan: 'openPlan', trash: 'trash', weather: 'weather' };
-const BLOCKS = { tiles: 'Zähler', plan: 'Woche planen und Urlaub', trash: 'Müllabholung', weather: 'Wetter', late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
+const FIXED = { tiles: 'tiles', plan: 'openPlan', trash: 'trash', weather: 'weather', meals: 'mealsHome' };
+const BLOCKS = { tiles: 'Zähler', plan: 'Woche planen und Urlaub', trash: 'Müllabholung', weather: 'Wetter', meals: 'Essensplan', late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
 let layout = Object.keys(BLOCKS).map(id => ({ id, on: true })), cats = [], done = [], cursor = new Date(), picked = iso(new Date()), weekly = false;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const monday = d => addDays(d, -((d.getDay() + 6) % 7));
@@ -52,7 +52,7 @@ function dayButton(d, dim) {
   const key = iso(d), b = el('button', String(d.getDate()), 'day' + (key === picked ? ' sel' : '') + (dim ? ' dim' : ''));
   const due = tasks.some(t => t.status === 'active' && t.next_due_date === key);
   const did = done.some(c => iso(new Date(c.completed_at)) === key);
-  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') , due && key < iso(new Date()) ? 'red' : ''));
+  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') + (meals.some(m => m.planned === key) ? '🍲' : '') , due && key < iso(new Date()) ? 'red' : ''));
   const bins = el('span', '', 'bins');
   bins.append(...pickups.filter(p => p.day === key).map(p => dot(p.title)));
   b.append(bins);
@@ -83,6 +83,7 @@ function renderCalendar() {
     el('div', '✓ ' + (tasks.find(t => t.id === c.task_id)?.title || 'Archivierte Aufgabe') + ' · ' + (nameOf(c.completed_by) || 'nicht angegeben'), 'card'));
   did.push(...pickups.filter(p => p.day === picked).map(p => { const c = el('div', '', 'card'); c.append(binLine(p.title, p.title + ' wird abgeholt')); return c; }));
   did.push(...onVacation(picked).map(a => el('div', '✈️ ' + nameOf(a.member_id) + ' ist im Urlaub', 'card')));
+  did.push(...meals.filter(m => m.planned === picked).map(m => el('div', '🍲 ' + m.name, 'card')));
   $('dayList').replaceChildren(el('h2', de(picked + 'T12:00')), ...(due.length + did.length ? [...due, ...did] : [el('div', 'Keine Einträge.', 'card')]));
 }
 function renderHome() {
@@ -434,6 +435,45 @@ async function loadPush() {
   pushText();
 }
 const savePrefs = async () => !fail((await db.from('notification_preferences').upsert({ user_id: me.user_id, ...Object.fromEntries(prefBoxes().map(b => [b.dataset.pref, b.checked])) })).error);
+let meals = [], pantry = [];
+async function loadMeals() {
+  const [m, p] = await Promise.all([db.from('meals').select('*').order('name'), db.from('pantry').select('*').order('expires')]);
+  if (m.error || p.error) { $('meals').replaceChildren(el('div', 'Essensplan noch nicht eingerichtet (09_essen.sql).', 'card')); return; }
+  meals = m.data; pantry = p.data;
+  renderMeals(); renderCalendar();
+}
+async function change2(query) { if (!fail((await query).error)) await loadMeals(); }
+// welche der bald fälligen Lebensmittel stecken im Gericht?
+const uses = m => pantry.filter(p => (m.name + ' ' + m.ingredients).toLowerCase().includes(p.name.trim().toLowerCase()));
+function renderMeals() {
+  $('pantry').replaceChildren(...pantry.map(p => {
+    const r = el('div', '', 'card task'), x = el('button', '✓', 'ghost');
+    x.setAttribute('aria-label', 'Verbraucht');
+    x.onclick = () => change2(db.from('pantry').delete().eq('id', p.id));
+    r.append(el('div', p.name + (p.expires ? ' · bis ' + de(p.expires + 'T12:00') : '')), x);
+    return r;
+  }));
+  $('askMeals').hidden = !pantry.length;
+  const sorted = [...meals].sort((a, b) => uses(b).length - uses(a).length || (a.planned || '9999').localeCompare(b.planned || '9999'));
+  $('meals').replaceChildren(...(sorted.length ? sorted.map(m => {
+    const c = el('div', '', 'card'), hit = uses(m), row = el('div', '', 'row'), date = el('input'), cooked = el('button', 'Gekocht', 'ghost'), x = el('button', '✕', 'ghost');
+    c.append(el('strong', '🍲 ' + m.name), el('small', m.ingredients || 'Keine Zutaten eingetragen'));
+    if (hit.length) c.append(el('div', '✅ Verwertet: ' + hit.map(p => p.name).join(', '), 'hit'));
+    if (m.last_cooked) c.append(el('small', 'Zuletzt gekocht ' + de(m.last_cooked + 'T12:00')));
+    date.type = 'date'; date.value = m.planned || ''; date.setAttribute('aria-label', 'Kochen am');
+    date.onchange = () => change2(db.from('meals').update({ planned: date.value || null }).eq('id', m.id));
+    cooked.onclick = () => change2(db.from('meals').update({ planned: null, last_cooked: iso(new Date()) }).eq('id', m.id));
+    x.setAttribute('aria-label', 'Gericht löschen');
+    x.onclick = () => { if (confirm(m.name + ' löschen?')) change2(db.from('meals').delete().eq('id', m.id)); };
+    row.append(date, cooked, x); c.append(row);
+    return c;
+  }) : [el('div', 'Noch keine Gerichte.', 'card')]));
+  const next = meals.filter(m => m.planned >= iso(new Date())).sort((a, b) => a.planned.localeCompare(b.planned)).slice(0, 4);
+  const box = el('div', '', 'card');
+  box.append(el('strong', 'Essensplan'), ...(next.length ? next.map(m => el('div', (m.planned === iso(new Date()) ? 'Heute' : new Date(m.planned + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })) + ': ' + m.name)) : [el('div', 'Noch nichts geplant.')]), el('small', 'Antippen zum Planen'));
+  box.onclick = () => go('meals');
+  $('mealsHome').replaceChildren(box);
+}
 async function allDone() {
   const data = [];
   for (let from = 0; ; from += 1000) {
@@ -499,8 +539,10 @@ async function load() {
   options('fwho', [['', 'Alle Personen'], ...members.map(m => [m.id, m.display_name]), ['none', 'Nicht zugewiesen']], $('fwho').value);
   if (!await loadTasks()) return;
   channel ||= db.channel('tasks').on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, loadTasks).subscribe();
+  window.mealChannel ||= db.channel('meals').on('postgres_changes', { event: '*', schema: 'public', table: 'meals' }, loadMeals).on('postgres_changes', { event: '*', schema: 'public', table: 'pantry' }, loadMeals).subscribe();
   show('app');
   loadPush();
+  loadMeals();
   loadPlan();
   loadTrash();
   loadWeather();
@@ -753,6 +795,17 @@ $('pushTest').onclick = async () => {
   const { data, error } = await db.functions.invoke('smooth-function', { body: { action: 'test' } });
   alert(error || data.error ? 'Fehler: ' + (error?.message || data.error) : data.sent ? 'Gesendet.' : 'Keine Nachricht zugestellt.');
 };
+$('pantryAdd').onsubmit = async e => {
+  e.preventDefault();
+  await change2(db.from('pantry').insert({ household_id: me.household_id, name: $('pname').value.trim(), expires: $('pdate').value || null }));
+  $('pantryAdd').reset();
+};
+$('mealAdd').onsubmit = async e => {
+  e.preventDefault();
+  await change2(db.from('meals').insert({ household_id: me.household_id, name: $('mname').value.trim(), ingredients: $('ming').value.trim() }));
+  $('mealAdd').reset();
+};
+$('askMeals').onclick = () => { $('q').value = 'Welche Gerichte können wir mit folgendem kochen: ' + pantry.map(p => p.name).join(', ') + '?'; go('ai'); };
 $('new').onclick = () => openEdit(null);
 $('edit').firstElementChild.onsubmit = async e => {
   e.preventDefault();
