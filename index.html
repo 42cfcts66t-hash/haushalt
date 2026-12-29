@@ -8,7 +8,7 @@
 <title>Haushalt</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <main>
@@ -38,16 +38,17 @@
       <p class="sub" id="house"></p>
       <h1 id="hello"></h1>
       <p class="sub" id="date"></p>
+      <div class="card"><strong>📌 Notiz für alle</strong><textarea id="note" rows="3" maxlength="2000" placeholder="Hier kann jeder etwas hinterlassen"></textarea><button id="noteSave" hidden>Notiz speichern</button></div>
       <div class="tiles" id="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offene Aufgaben</div><div class="card"><b id="due0"></b>Heute fällig</div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="trash"></div><div id="weather"></div><div id="mealsHome"></div><div id="today"></div>
     </section>
     <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
     <section data-tab="wetter" hidden><button class="quiet" data-go="home">‹ Zurück</button><div id="sky"></div></section>
-    <section data-tab="meals" hidden><h1>Essen und Einkauf</h1><button class="quiet" data-go="home">‹ Zurück</button>
-      <h2>Einkaufsliste</h2><form id="shopAdd" class="row"><input id="sname" placeholder="Was fehlt?" maxlength="80" required><button aria-label="Hinzufügen">+</button></form>
+    <section data-tab="meals" hidden><h1>Essen und Einkauf</h1>
+      <h2>Einkaufsliste</h2><form id="shopAdd" class="row"><input id="sname" placeholder="Was fehlt?" maxlength="80" required><label class="photo" aria-label="Foto">📷<input id="sphoto" type="file" accept="image/*" hidden></label><button aria-label="Hinzufügen">+</button></form><small id="photoName"></small>
       <div id="shop"></div><button class="quiet" id="shopClear" hidden>Gekaufte entfernen</button>
       <h2>Bald verbrauchen</h2><form id="pantryAdd" class="row"><input id="pname" placeholder="Lebensmittel" minlength="2" maxlength="60" required><input id="pdate" type="date" class="short" aria-label="Haltbar bis"><button aria-label="Hinzufügen">+</button></form>
-      <div id="pantry"></div><button class="ghost" id="askMeals" hidden>KI nach Rezeptideen fragen</button>
-      <h2>Unsere Gerichte</h2><label class="switch">Gekochte anzeigen<input type="checkbox" role="switch" id="showCooked"></label><form id="mealAdd"><input id="mname" placeholder="Gericht" maxlength="80" required><input id="ming" placeholder="Zutaten (leer = KI ergänzt)" maxlength="300"><button>Zur Liste</button></form>
+      <div id="pantry"></div><button class="ghost" id="askMeals" hidden>Was können wir damit kochen?</button><div id="ideas"></div>
+      <h2>Unsere Gerichte</h2><label class="switch">Gekochte anzeigen<input type="checkbox" role="switch" id="showCooked"></label><form id="mealAdd"><input id="mname" placeholder="Gericht" maxlength="80" required><input id="ming" placeholder="Zutaten (leer = KI ergänzt)" maxlength="600"><button>Zur Liste</button></form>
       <div id="meals"></div>
       <details class="card acc"><summary>Liste einfügen</summary><small>Ein Eintrag pro Zeile, z. B. aus Erinnerungen kopiert</small><textarea id="bulk" rows="6"></textarea><button id="bulkMeals">Als Gerichte übernehmen</button><button id="bulkShop" class="ghost">Als Einkaufsliste übernehmen</button></details></section>
     <section data-tab="plan" hidden><h1>Planung</h1><button class="quiet" data-go="home">‹ Zurück</button>
@@ -85,6 +86,7 @@
       <button data-go="tasks"><span>☑</span>Aufgaben</button>
       <button data-go="calendar"><span>▦</span>Kalender</button>
       <button data-go="stats"><span>↺</span>Historie</button>
+      <button data-go="meals"><span>🍲</span>Essen</button>
       <button data-go="ai"><span>✦</span>KI</button>
       <button data-go="settings"><span>⚙</span>Mehr</button>
     </nav>
@@ -126,6 +128,15 @@
 <button>Speichern</button>
 <button type="button" class="quiet" data-close>Abbrechen</button>
 </form></dialog>
+<dialog id="mealDialog"><form>
+<h2>Gericht bearbeiten</h2>
+<label>Name<input id="ename" maxlength="80" required></label>
+<label>Zutaten (mit Komma getrennt, eigene einfach ergänzen)<textarea id="eing" rows="6" maxlength="600"></textarea></label>
+<button type="button" class="ghost" id="erefresh">✨ Zutaten mit KI aktualisieren</button>
+<button>Speichern</button>
+<button type="button" class="quiet" data-close>Abbrechen</button>
+</form></dialog>
+<dialog id="picture"><img id="bigPic" alt="Foto zum Einkauf"><button type="button" data-close>Schließen</button></dialog>
 <div id="toast" hidden><span>Als erledigt gespeichert</span><button id="undo">Zurücknehmen</button><button id="hideToast" aria-label="Schließen">✕</button></div>
 <dialog id="suggest"><form>
 <h2>Nächster Termin</h2>
@@ -136,6 +147,6 @@
 </form></dialog>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

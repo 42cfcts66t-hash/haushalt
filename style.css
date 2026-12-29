@@ -138,3 +138,10 @@ background:radial-gradient(60% 90px at 20% 90px,#ffffff66,transparent),radial-gr
 textarea{width:100%;font:inherit;padding:12px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--mut);margin-top:8px}
 .bought div{text-decoration:line-through;color:var(--mut)}
 #shopAdd input{flex:1}
+nav button{font-size:.62rem;min-width:0}
+.photo{display:grid;place-items:center;padding:0 12px;border:1px solid var(--acc);border-radius:12px;cursor:pointer;flex:none}
+.thumb{width:56px;height:56px;object-fit:cover;border-radius:10px;flex:none}
+#picture img{max-width:100%;border-radius:12px}
+#picture button{width:100%;margin-top:8px}
+#note{margin-bottom:6px}
+#noteSave{width:100%}

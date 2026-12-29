@@ -449,28 +449,66 @@ function renderShop() {
     const r = el('div', '', 'card task' + (i.bought ? ' bought' : '')), b = el('button', i.bought ? '↺' : '✓', 'ghost');
     b.setAttribute('aria-label', i.bought ? 'Doch noch kaufen' : 'Gekauft');
     b.onclick = () => change2(db.from('shopping').update({ bought: !i.bought }).eq('id', i.id));
-    r.append(el('div', i.name), b);
+    const name = el('div', i.name);
+    name.onclick = () => { const v = prompt('Eintrag ändern', i.name); if (v?.trim()) change2(db.from('shopping').update({ name: v.trim().slice(0, 80) }).eq('id', i.id)); };
+    if (i.image) { const img = el('img', '', 'thumb'); img.src = i.image; img.alt = 'Foto: ' + i.name; img.onclick = () => { $('bigPic').src = i.image; $('picture').showModal(); }; r.append(img); }
+    r.append(name, b);
     return r;
   }));
   $('shopClear').hidden = !shopping.some(i => i.bought);
 }
-// KI ergänzt fehlende Zutaten, in Paketen wegen des Gratis-Limits
+const askAI = async content => {
+  const { data, error } = await db.functions.invoke('swift-handler', { body: { messages: [{ role: 'user', content }] } });
+  if (error || data?.error) throw new Error(error?.message || data.error);
+  return String(data.reply || '').replace(/\*/g, '');
+};
+async function ingredientsFor(names) {
+  const reply = await askAI('Nenne je Gericht ALLE Zutaten eines üblichen Rezepts: erst alle wichtigen, dann alle optionalen mit dem Zusatz (optional), auch Gewürze, mindestens 8. Nutze keine Werkzeuge. Genau eine Zeile je Gericht: "Nummer: Zutat, Zutat, Zutat (optional)".\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n'));
+  const out = [];
+  for (const line of reply.split('\n')) { const x = line.match(/^\s*(\d+)\s*[:.)]\s*(.+,.+)$/); if (x && names[x[1] - 1]) out[x[1] - 1] = x[2].trim().slice(0, 600); }
+  return out;
+}
 let filling = false;
 async function fillIngredients() {
-  const open = meals.filter(m => !m.ingredients && !m.done).slice(0, 20);
-  if (filling || !open.length) return;
+  if (filling) return;
   filling = true;
   try {
-    const { data } = await db.functions.invoke('swift-handler', { body: { messages: [{ role: 'user', content:
-      'Nenne für jedes Gericht die typischen Hauptzutaten. Nutze keine Werkzeuge. Antworte nur mit einer Zeile je Gericht im Format "Nummer: Zutat, Zutat".\n' + open.map((m, i) => (i + 1) + '. ' + m.name).join('\n') }] } });
-    const found = String(data?.reply || '').split('\n').map(l => l.replace(/\*/g, '').match(/^\s*(\d+)\s*[:.)]\s*(.+,.+)$/)).filter(x => x && open[x[1] - 1]);
-    for (const x of found) await db.from('meals').update({ ingredients: x[2].trim().slice(0, 300) }).eq('id', open[x[1] - 1].id);
-    if (found.length) await loadMeals();
+    for (let round = 0; round < 3; round++) {
+      const open = meals.filter(m => !m.ingredients && !m.done).slice(0, 6);
+      if (!open.length) break;
+      const found = await ingredientsFor(open.map(m => m.name));
+      let n = 0;
+      for (let i = 0; i < open.length; i++) if (found[i]) { await db.from('meals').update({ ingredients: found[i] }).eq('id', open[i].id); n++; }
+      if (!n) break;
+      await loadMeals();
+    }
   } catch {} finally { filling = false; }
 }
 async function change2(query) { if (!fail((await query).error)) await loadMeals(); }
-// welche der bald fälligen Lebensmittel stecken im Gericht?
-const uses = m => pantry.filter(p => (m.name + ' ' + m.ingredients).toLowerCase().includes(p.name.trim().toLowerCase()));
+// verschiedene Namen für dasselbe Lebensmittel
+const SYNONYMS = ['feta schafskäse schafkäse hirtenkäse', 'hackfleisch gehacktes rinderhack mett hack', 'möhre möhren karotte karotten', 'porree lauch', 'frühlingszwiebel lauchzwiebel', 'sahne schlagsahne cremefine rahm', 'joghurt jogurt', 'hähnchen hühnchen huhn geflügel', 'champignons champignon pilze', 'nudeln pasta spaghetti penne', 'passata tomatensoße', 'brötchen semmeln'].map(x => x.split(' '));
+const forms = name => { const n = name.trim().toLowerCase(); return SYNONYMS.find(g => g.includes(n)) || [n, n.length > 4 ? n.replace(/(en|n|e)$/, '') : n]; };
+const uses = m => {
+  const words = (m.name + ' ' + m.ingredients).toLowerCase().split(/[^a-zäöüß]+/);
+  return pantry.filter(p => forms(p.name).some(f => words.some(w => w.startsWith(f) || (f.length >= 6 && w.endsWith(f)))));
+};
+// Erst die eigene Kochliste, danach neue Ideen
+async function suggest() {
+  const foods = pantry.map(p => p.name).join(', '), box = $('ideas');
+  box.replaceChildren(el('div', 'Ich schaue nach …', 'card'));
+  let own = meals.filter(m => uses(m).length).sort((a, b) => uses(b).length - uses(a).length), fresh = [], problem = '';
+  try {
+    let list = '';
+    for (let i = 0; i < meals.length && list.length < 600; i++) list += (i + 1) + '. ' + meals[i].name + '; ';
+    const reply = await askAI('Zu verbrauchen: ' + foods.slice(0, 120) + '. Nutze keine Werkzeuge. Zeile 1: "LISTE: Nummern" der Gerichte unten, die das verwenden (gleiche Lebensmittel mit anderem Namen zählen). Dann 3 Zeilen "NEU: Name – kurze Erklärung" mit anderen Rezepten.\n' + list);
+    const nums = reply.match(/LISTE:([^\n]*)/i)?.[1].match(/\d+/g) || [];
+    for (const n of nums) if (meals[n - 1] && !own.includes(meals[n - 1])) own.push(meals[n - 1]);
+    fresh = reply.split('\n').map(l => l.match(/NEU:\s*(.+)/i)?.[1]).filter(Boolean).slice(0, 3);
+  } catch (e) { problem = e.message; }
+  const card = (title, note, label, run) => { const c = el('div', '', 'card task'), t = el('div'), b = el('button', label, 'ghost'); t.append(el('strong', title), el('small', note)); b.onclick = () => run(b); c.append(t, b); return c; };
+  box.replaceChildren(el('h2', '📒 Aus eurer Kochliste'), ...(own.length ? own.slice(0, 3).map(m => card(m.name, (uses(m).length ? 'Verwertet: ' + uses(m).map(p => p.name).join(', ') : 'Passt laut KI') + (m.done ? ' · schon gekocht' : ''), 'Heute', () => change2(db.from('meals').update({ planned: iso(new Date()), done: false }).eq('id', m.id)))) : [el('div', 'Nichts Passendes auf eurer Liste.', 'card')]),
+    el('h2', '✨ Neue Ideen der KI (nicht auf eurer Liste)'), ...(fresh.length ? fresh.map(text => { const [name, ...rest] = text.split(/\s[–-]\s/); return card(name, rest.join(' – '), '+ Liste', async b => { b.disabled = true; await change2(db.from('meals').insert({ household_id: me.household_id, name: name.slice(0, 80) })); b.textContent = '✓'; fillIngredients(); }); }) : [el('div', problem || 'Gerade keine Ideen.', 'card')]));
+}
 function renderMeals() {
   $('pantry').replaceChildren(...pantry.map(p => {
     const r = el('div', '', 'card task'), x = el('button', '✓', 'ghost');
@@ -485,10 +523,9 @@ function renderMeals() {
     const c = el('div', '', 'card'), hit = uses(m), row = el('div', '', 'row'), date = el('input'), cooked = el('button', 'Gekocht', 'ghost'), x = el('button', '✕', 'ghost');
     if (m.done) cooked.textContent = 'Wieder kochen';
     c.append(el('strong', '🍲 ' + m.name), el('small', m.ingredients || 'Keine Zutaten eingetragen'));
-    c.children[1].onclick = () => {
-      const text = prompt('Zutaten für ' + m.name + ' (mit Komma getrennt)', m.ingredients);
-      if (text !== null) change2(db.from('meals').update({ ingredients: text.trim().slice(0, 300) }).eq('id', m.id));
-    };
+    const edit = el('button', '✎ Bearbeiten', 'ghost');
+    edit.onclick = () => { editMeal = m; $('ename').value = m.name; $('eing').value = m.ingredients; $('mealDialog').showModal(); };
+    c.append(edit);
     if (hit.length) c.append(el('div', '✅ Verwertet: ' + hit.map(p => p.name).join(', '), 'hit'));
     if (m.last_cooked) c.append(el('small', 'Zuletzt gekocht ' + de(m.last_cooked + 'T12:00')));
     date.type = 'date'; date.value = m.planned || ''; date.setAttribute('aria-label', 'Kochen am');
@@ -576,6 +613,8 @@ async function load() {
   show('app');
   loadPush();
   loadMeals();
+  loadNote();
+  window.noteChannel ||= db.channel('note').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'household_settings' }, loadNote).subscribe();
   loadPlan();
   loadTrash();
   loadWeather();
@@ -651,7 +690,8 @@ $('ask').onsubmit = async e => {
   $('q').value = ''; $('send').disabled = true;
   history.push({ role: 'user', content: q });
   $('chat').append(el('div', q, 'card mine'));
-  const { data, error } = await db.functions.invoke('swift-handler', { body: { messages: history.slice(-6) } });
+  const { data, error } = await db.functions.invoke('swift-handler', { body: { messages: history.slice(-6).map((h, i, all) => i === all.length - 1 && /koch|essen|rezept|gericht|verbrauch/i.test(h.content)
+    ? { role: h.role, content: (h.content + '\n(Prüfe zuerst unsere Kochliste und nenne daraus 2-3 passende unter "Aus eurer Liste"; Feta = Schafskäse. Danach getrennt 2-3 "Neue Ideen". Kochliste: ' + meals.map(m => m.name).join('; ')).slice(0, 990) + ')' } : h) } });
   $('send').disabled = false;
   const problem = error?.message || data.error;
   if (problem) { history.pop(); $('chat').append(el('div', problem, 'card')); }
@@ -853,14 +893,48 @@ async function bulk(table, have) {
 }
 $('bulkMeals').onclick = () => bulk('meals', meals);
 $('bulkShop').onclick = () => bulk('shopping', shopping);
+// Foto verkleinern, damit die Datenbank klein bleibt
+async function shrink(file) {
+  const img = await createImageBitmap(file), k = Math.min(1, 900 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = img.width * k; c.height = img.height * k;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+$('sphoto').onchange = () => { $('photoName').textContent = $('sphoto').files[0] ? 'Foto ausgewählt ✓' : ''; };
 $('shopAdd').onsubmit = async e => {
   e.preventDefault();
-  await change2(db.from('shopping').insert({ household_id: me.household_id, name: $('sname').value.trim() }));
-  $('shopAdd').reset();
+  try {
+    const file = $('sphoto').files[0];
+    await change2(db.from('shopping').insert({ household_id: me.household_id, name: $('sname').value.trim(), ...(file ? { image: await shrink(file) } : {}) }));
+    $('shopAdd').reset(); $('photoName').textContent = '';
+  } catch (err) { fail(err); }
 };
 $('shopClear').onclick = () => change2(db.from('shopping').delete().eq('bought', true));
 $('showCooked').onchange = renderMeals;
-$('askMeals').onclick = () => { $('q').value = 'Welche Gerichte können wir mit folgendem kochen: ' + pantry.map(p => p.name).join(', ') + '?'; go('ai'); };
+$('askMeals').onclick = suggest;
+let editMeal;
+$('erefresh').onclick = async () => {
+  $('erefresh').disabled = true;
+  try { const [found] = await ingredientsFor([$('ename').value.trim()]); if (found) $('eing').value = found; else alert('Keine Antwort, bitte nochmal versuchen.'); }
+  catch (e) { alert(e.message); }
+  $('erefresh').disabled = false;
+};
+$('mealDialog').firstElementChild.onsubmit = async e => {
+  e.preventDefault();
+  await change2(db.from('meals').update({ name: $('ename').value.trim(), ingredients: $('eing').value.trim() }).eq('id', editMeal.id));
+  $('mealDialog').close();
+};
+// Notiz für alle
+async function loadNote() {
+  const { data } = await db.from('household_settings').select('*').single();
+  if (data && document.activeElement !== $('note')) { $('note').value = data.note || ''; $('noteSave').hidden = true; }
+}
+$('note').oninput = () => { $('noteSave').hidden = false; };
+$('noteSave').onclick = async () => {
+  const { error } = await db.from('household_settings').update({ note: $('note').value }).eq('household_id', me.household_id);
+  if (!fail(error)) $('noteSave').hidden = true;
+};
 $('new').onclick = () => openEdit(null);
 $('edit').firstElementChild.onsubmit = async e => {
   e.preventDefault();
