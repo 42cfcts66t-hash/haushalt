@@ -23,7 +23,7 @@ const sym = title => SYMBOLS.find(([re]) => new RegExp(re, 'i').test(title))?.[1
 function card(t) {
   const g = group(t), c = el('div', '', 'card task' + (g === 'Überfällig' ? ' late' : ''));
   const box = el('div');
-  box.append(el('strong', sym(t.title) + ' ' + (t.priority === 'urgent' ? '❗ ' : '') + t.title),
+  box.append(el('strong', (t.icon || sym(t.title)) + ' ' + (t.priority === 'urgent' ? '❗ ' : '') + t.title),
     el('small', [t.next_due_date ? 'Fällig ' + de(t.next_due_date) : t.suggested_due_date ? 'Vorschlag ' + de(t.suggested_due_date) : 'Ohne Termin', who(t)].join(' · ')),
     el('small', t.last_completed_at ? 'Zuletzt ' + de(t.last_completed_at) + (nameOf(t.last_completed_by) ? ' von ' + nameOf(t.last_completed_by) : '') : 'Noch nie erledigt'));
   box.onclick = () => openEdit(t);
@@ -43,9 +43,11 @@ let layout = Object.keys(BLOCKS).map(id => ({ id, on: true })), cats = [], done 
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const monday = d => addDays(d, -((d.getDay() + 6) % 7));
 
+const isLate = t => t.status === 'active' && !!t.next_due_date && t.next_due_date < iso(new Date());
 function filtered() {
   const q = $('search').value.toLowerCase(), p = $('fwho').value, c = $('fcat').value;
-  return tasks.filter(t => t.title.toLowerCase().includes(q) && (!c || t.category_id == c) &&
+  const st = $('fstate').value;
+  return tasks.filter(t => (!st || (st === 'late' ? isLate(t) : t.status === 'active' && !isLate(t))) && t.title.toLowerCase().includes(q) && (!c || t.category_id == c) &&
     (!p || (p === 'none' ? t.assignee_type === 'unassigned' : t.assignee_type === 'both' || t.assignee_member_id === p)));
 }
 function dayButton(d, dim) {
@@ -87,7 +89,8 @@ function renderCalendar() {
   $('dayList').replaceChildren(el('h2', de(picked + 'T12:00')), ...(due.length + did.length ? [...due, ...did] : [el('div', 'Keine Einträge.', 'card')]));
 }
 function renderHome() {
-  $('open').textContent = tasks.filter(t => t.status === 'active').length;
+  $('open').textContent = tasks.filter(isLate).length;
+  $('planned').textContent = tasks.filter(t => t.status === 'active' && !isLate(t)).length;
   $('due0').textContent = tasks.filter(t => group(t) === 'Heute').length;
   const nodes = layout.flatMap(b => {
     if (FIXED[b.id]) { const e = $(FIXED[b.id]); e.hidden = !b.on; return [e]; }
@@ -261,7 +264,8 @@ function renderStats() {
   const box = (title, rows) => { const c = el('div', '', 'card'); c.append(el('strong', title), ...rows); return c; };
   renderChart();
   $('nums').replaceChildren(
-    box('Aktuell', [el('div', 'Offene Aufgaben: ' + tasks.filter(t => t.status === 'active').length),
+    box('Aktuell', [el('div', 'Offene Aufgaben: ' + tasks.filter(isLate).length),
+      el('div', 'Geplante Aufgaben: ' + tasks.filter(t => t.status === 'active' && !isLate(t)).length),
       el('div', 'Überfällig: ' + tasks.filter(t => group(t) === 'Überfällig').length),
       el('div', 'Ø Abstand zwischen Erledigungen: ' + (gaps.length ? (gaps.reduce((a, b) => a + b) / gaps.length).toFixed(1).replace('.', ',') + ' Tage' : 'noch keine Daten'))]),
     box('Insgesamt: ' + done.length + ' erledigt', shares(done)),
@@ -437,10 +441,10 @@ async function loadPush() {
 const savePrefs = async () => !fail((await db.from('notification_preferences').upsert({ user_id: me.user_id, ...Object.fromEntries(prefBoxes().map(b => [b.dataset.pref, b.checked])) })).error);
 let meals = [], pantry = [], shopping = [];
 async function loadMeals() {
-  const [m, p, s] = await Promise.all([db.from('meals').select('*').order('name'), db.from('pantry').select('*').order('expires'), db.from('shopping').select('*').order('created_at')]);
+  const [m, p, s] = await Promise.all([db.from('meals').select('id,name,ingredients,planned,last_cooked,done,file_name').order('name'), db.from('pantry').select('*').order('expires'), db.from('shopping').select('*').order('created_at')]);
   shopping = s.data || [];
   renderShop();
-  if (m.error || p.error) { $('meals').replaceChildren(el('div', 'Essensplan noch nicht eingerichtet (09_essen.sql).', 'card')); return; }
+  if (m.error || p.error) { $('meals').replaceChildren(el('div', 'Essensplan noch nicht eingerichtet (SQL 09 bis 12).', 'card')); return; }
   meals = m.data; pantry = p.data;
   renderMeals(); renderCalendar();
 }
@@ -514,7 +518,9 @@ function renderMeals() {
     const r = el('div', '', 'card task'), x = el('button', '✓', 'ghost');
     x.setAttribute('aria-label', 'Verbraucht');
     x.onclick = () => change2(db.from('pantry').delete().eq('id', p.id));
-    r.append(el('div', p.name + (p.expires ? ' · bis ' + de(p.expires + 'T12:00') : '')), x);
+    const info = el('div');
+    info.append(el('div', p.name, 'food'), el('small', p.expires ? 'haltbar bis ' + de(p.expires + 'T12:00') : 'ohne Datum'));
+    r.append(info, x);
     return r;
   }));
   $('askMeals').hidden = !pantry.length;
@@ -523,10 +529,11 @@ function renderMeals() {
     const c = el('div', '', 'card'), hit = uses(m), row = el('div', '', 'row'), date = el('input'), cooked = el('button', 'Gekocht', 'ghost'), x = el('button', '✕', 'ghost');
     if (m.done) cooked.textContent = 'Wieder kochen';
     c.append(el('strong', '🍲 ' + m.name), el('small', m.ingredients || 'Keine Zutaten eingetragen'));
-    const edit = el('button', '✎ Bearbeiten', 'ghost');
-    edit.onclick = () => { editMeal = m; $('ename').value = m.name; $('eing').value = m.ingredients; $('mealDialog').showModal(); };
-    c.append(edit);
-    if (hit.length) c.append(el('div', '✅ Verwertet: ' + hit.map(p => p.name).join(', '), 'hit'));
+    const edit = el('button', '✎', 'pen');
+    edit.setAttribute('aria-label', 'Bearbeiten');
+    edit.onclick = () => { editMeal = m; upload = null; $('ename').value = m.name; $('eing').value = m.ingredients; $('efile').value = ''; $('estate').textContent = m.file_name ? 'Gespeichert: ' + m.file_name : ''; $('mealDialog').showModal(); };
+    c.children[0].append(edit);
+    if (m.file_name) { const clip = el('button', '📎', 'pen'); clip.setAttribute('aria-label', 'Rezept ansehen'); clip.onclick = () => showRecipe(m); c.children[0].append(clip); }
     if (m.last_cooked) c.append(el('small', 'Zuletzt gekocht ' + de(m.last_cooked + 'T12:00')));
     date.type = 'date'; date.value = m.planned || ''; date.setAttribute('aria-label', 'Kochen am');
     date.onchange = () => change2(db.from('meals').update({ planned: date.value || null }).eq('id', m.id));
@@ -543,6 +550,72 @@ function renderMeals() {
   if (todo) box.append(el('div', '🛒 ' + todo + ' auf der Einkaufsliste'));
   box.onclick = () => { go('meals'); fillIngredients(); };
   $('mealsHome').replaceChildren(box);
+}
+async function pickIcon(id, title) {
+  if (!id) return;
+  try {
+    const icon = (await askAI('Antworte nur mit genau einem Emoji, das am besten zu dieser Haushaltsaufgabe passt. Nutze keine Werkzeuge. Aufgabe: ' + title)).match(/\p{Extended_Pictographic}\uFE0F?/u)?.[0];
+    if (icon) { await db.from('tasks').update({ icon }).eq('id', id); loadTasks(); }
+  } catch {}
+}
+// Fotos und Dateien liest die Serverfunktion mit einem Bildmodell
+async function readAI(body) {
+  const { data, error } = await db.functions.invoke('smooth-function', { body: { action: 'read', ...body } });
+  if (error || data?.error) throw new Error(error?.message || data.error);
+  return String(data.text || '');
+}
+const dataUrl = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+let pdfReady;
+function pdfLib() {
+  return pdfReady ||= new Promise((ok, no) => {
+    const x = document.createElement('script');
+    x.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    x.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = x.src.replace('pdf.min', 'pdf.worker.min'); ok(pdfjsLib); };
+    x.onerror = no; document.head.append(x);
+  });
+}
+const openPdf = async url => (await pdfLib()).getDocument({ data: Uint8Array.from(atob(url.split(',')[1]), c => c.charCodeAt(0)), isEvalSupported: false }).promise;
+async function renderPage(doc, n) {
+  const page = await doc.getPage(n), view = page.getViewport({ scale: 1.5 }), c = document.createElement('canvas');
+  c.width = view.width; c.height = view.height;
+  await page.render({ canvasContext: c.getContext('2d'), viewport: view }).promise;
+  return c;
+}
+async function showRecipe(m) {
+  const { data, error } = await db.from('meals').select('file').eq('id', m.id).single();
+  if (fail(error) || !data.file) return;
+  $('pages').replaceChildren(el('div', 'Lädt …'));
+  $('recipe').showModal();
+  try {
+    if (data.file.startsWith('data:image')) { const img = el('img'); img.src = data.file; $('pages').replaceChildren(img); }
+    else if (data.file.startsWith('data:application/pdf')) {
+      const doc = await openPdf(data.file), pages = [];
+      for (let n = 1; n <= Math.min(doc.numPages, 5); n++) pages.push(await renderPage(doc, n));
+      $('pages').replaceChildren(...pages);
+    } else $('pages').replaceChildren(el('div', new TextDecoder().decode(Uint8Array.from(atob(data.file.split(',')[1]), c => c.charCodeAt(0))), 'answer'));
+  } catch { $('pages').replaceChildren(el('div', 'Datei konnte nicht angezeigt werden.')); }
+}
+// Rezeptdatei speichern und Zutaten daraus lesen
+let upload = null;
+async function takeRecipe(file) {
+  $('estate').textContent = 'Datei wird gelesen …';
+  try {
+    let url, body;
+    if (file.type.startsWith('image/')) { url = await shrink(file, 1400); body = { image: url }; }
+    else {
+      if (file.size > 1.5e6) throw new Error('Datei ist größer als 1,5 MB.');
+      url = await dataUrl(file);
+      if (file.type === 'application/pdf') {
+        const doc = await openPdf(url); let text = '';
+        for (let n = 1; n <= Math.min(doc.numPages, 5); n++) text += (await (await doc.getPage(n)).getTextContent()).items.map(i => i.str).join(' ') + ' ';
+        body = text.trim().length > 30 ? { text } : { image: (await renderPage(doc, 1)).toDataURL('image/jpeg', 0.7) };
+      } else body = { text: await file.text() };
+    }
+    upload = { file: url, file_name: file.name.slice(0, 80) };
+    const found = (await readAI({ kind: 'recipe', ...body })).replace(/\n+/g, ', ').trim();
+    if (found && found !== 'KEINE') { $('eing').value = found.slice(0, 600); $('estate').textContent = 'Zutaten aus der Datei übernommen. Bitte prüfen.'; }
+    else $('estate').textContent = 'Keine Zutaten erkannt, die Datei wird trotzdem gespeichert.';
+  } catch (e) { $('estate').textContent = (upload ? 'Datei bereit, Lesen fehlgeschlagen: ' : 'Fehler: ') + e.message; }
 }
 async function allDone() {
   const data = [];
@@ -706,7 +779,10 @@ $('lsearch').oninput = renderLibrary;
 $('showLog').onclick = () => view(false);
 $('showStats').onclick = () => view(true);
 $('showHidden').onchange = renderLibrary;
-$('openTile').onclick = () => { $('search').value = $('fwho').value = $('fcat').value = ''; renderList(); go('tasks'); };
+const showTasks = state => { $('search').value = $('fwho').value = $('fcat').value = ''; $('fstate').value = state; renderList(); go('tasks'); };
+$('openTile').onclick = () => showTasks('late');
+$('planTile').onclick = () => showTasks('plan');
+$('fstate').onchange = renderList;
 $('hideToast').onclick = () => { $('toast').hidden = true; };
 $('undo').onclick = () => { if (confirm('Erledigung zurücknehmen?')) change({ p_id: undoId, p_delete: true }); };
 $('edel').onclick = async () => {
@@ -894,8 +970,8 @@ async function bulk(table, have) {
 $('bulkMeals').onclick = () => bulk('meals', meals);
 $('bulkShop').onclick = () => bulk('shopping', shopping);
 // Foto verkleinern, damit die Datenbank klein bleibt
-async function shrink(file) {
-  const img = await createImageBitmap(file), k = Math.min(1, 900 / Math.max(img.width, img.height));
+async function shrink(file, size = 900) {
+  const img = await createImageBitmap(file), k = Math.min(1, size / Math.max(img.width, img.height));
   const c = document.createElement('canvas');
   c.width = img.width * k; c.height = img.height * k;
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -922,7 +998,7 @@ $('erefresh').onclick = async () => {
 };
 $('mealDialog').firstElementChild.onsubmit = async e => {
   e.preventDefault();
-  await change2(db.from('meals').update({ name: $('ename').value.trim(), ingredients: $('eing').value.trim() }).eq('id', editMeal.id));
+  await change2(db.from('meals').update({ name: $('ename').value.trim(), ingredients: $('eing').value.trim(), ...upload }).eq('id', editMeal.id));
   $('mealDialog').close();
 };
 // Notiz für alle
@@ -931,6 +1007,28 @@ async function loadNote() {
   if (data && document.activeElement !== $('note')) { $('note').value = data.note || ''; $('noteSave').hidden = true; }
 }
 $('note').oninput = () => { $('noteSave').hidden = false; };
+$('efile').onchange = () => $('efile').files[0] && takeRecipe($('efile').files[0]);
+$('pphoto').onchange = async () => {
+  const file = $('pphoto').files[0];
+  if (!file) return;
+  $('pstate').textContent = 'Foto wird erkannt …';
+  try {
+    const found = JSON.parse((await readAI({ kind: 'food', image: await shrink(file) })).match(/\{[\s\S]*\}/)[0]);
+    $('pname').value = String(found.name || '').slice(0, 60);
+    $('pdate').value = /^\d{4}-\d{2}-\d{2}$/.test(found.date) ? found.date : '';
+    $('pstate').textContent = $('pdate').value ? 'Erkannt. Bitte prüfen und mit + speichern.' : 'Datum nicht lesbar, bitte selbst eintragen.';
+  } catch (e) { $('pstate').textContent = 'Nicht erkannt: ' + e.message; }
+  $('pphoto').value = '';
+};
+$('notePush').onclick = async () => {
+  if (!$('note').value.trim()) { alert('Die Notiz ist leer.'); return; }
+  if (!confirm('Notiz als Nachricht an alle schicken?')) return;
+  const saved = await db.from('household_settings').update({ note: $('note').value }).eq('household_id', me.household_id);
+  if (fail(saved.error)) return;
+  $('noteSave').hidden = true;
+  const { data, error } = await db.functions.invoke('smooth-function', { body: { action: 'note' } });
+  alert(error || data?.error ? 'Fehler: ' + (error?.message || data.error) : data.sent ? 'An ' + data.sent + ' Gerät(e) geschickt.' : 'Kein Gerät hat Mitteilungen aktiviert.');
+};
 $('noteSave').onclick = async () => {
   const { error } = await db.from('household_settings').update({ note: $('note').value }).eq('household_id', me.household_id);
   if (!fail(error)) $('noteSave').hidden = true;
@@ -945,8 +1043,9 @@ $('edit').firstElementChild.onsubmit = async e => {
   if (!row.title) return;
   const res = current
     ? await db.from('tasks').update(row).eq('id', current.id)
-    : await db.from('tasks').insert({ ...row, household_id: me.household_id, next_due_date: due });
+    : await db.from('tasks').insert({ ...row, household_id: me.household_id, next_due_date: due }).select('id').maybeSingle();
   if (fail(res.error)) return $('edit').close();
+  if (!current || current.title !== row.title) pickIcon(current?.id || res.data?.id, row.title);
   if (current && due !== current.next_due_date) {
     const r = await db.rpc('set_due_date', { p_task: current.id, p_date: due, p_source: 'manual' });
     fail(r.error);

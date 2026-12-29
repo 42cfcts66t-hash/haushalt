@@ -145,3 +145,10 @@ nav button{font-size:.62rem;min-width:0}
 #picture button{width:100%;margin-top:8px}
 #note{margin-bottom:6px}
 #noteSave{width:100%}
+.tiles .card{padding:14px 10px;cursor:pointer;min-width:0}
+.food{font-size:1.4rem;font-weight:700}
+button.pen{background:none;color:var(--acc);padding:2px 8px;font-size:1.1rem}
+#pantryAdd input#pname{flex:1;min-width:0}
+#pages img,#pages canvas{width:100%;border-radius:8px;margin-bottom:8px}
+#recipe button{width:100%}
+#notePush{width:100%;margin-top:8px}
