@@ -333,7 +333,7 @@ async function loadTrash() {
   const box = el('div', '', 'card');
   if (first.length) box.append(el('strong', 'Nächste Müllabholung: ' + (first[0].day === iso(new Date()) ? 'heute' : first[0].day === tomorrow ? 'morgen, heute rausstellen' : de(first[0].day + 'T12:00'))), ...first.map(p => binLine(p.title, p.title)));
   $('trash').replaceChildren(...(first.length ? [box] : []));
-  $('tlist').replaceChildren(...next.slice(0, 8).map(p => {
+  $('tlist').replaceChildren(...next.map(p => {
     const r = el('div', '', 'row'), x = el('button', '✕', 'ghost');
     x.setAttribute('aria-label', 'Termin löschen');
     x.onclick = async () => {
@@ -492,10 +492,11 @@ async function change2(query) { if (!fail((await query).error)) await loadMeals(
 // verschiedene Namen für dasselbe Lebensmittel
 const SYNONYMS = ['feta schafskäse schafkäse hirtenkäse', 'hackfleisch gehacktes rinderhack mett hack', 'möhre möhren karotte karotten', 'porree lauch', 'frühlingszwiebel lauchzwiebel', 'sahne schlagsahne cremefine rahm', 'joghurt jogurt', 'hähnchen hühnchen huhn geflügel', 'champignons champignon pilze', 'nudeln pasta spaghetti penne', 'passata tomatensoße', 'brötchen semmeln'].map(x => x.split(' '));
 const forms = name => { const n = name.trim().toLowerCase(); return SYNONYMS.find(g => g.includes(n)) || [n, n.length > 4 ? n.replace(/(en|n|e)$/, '') : n]; };
-const uses = m => {
+const has = (m, name) => {
   const words = (m.name + ' ' + m.ingredients).toLowerCase().split(/[^a-zäöüß]+/);
-  return pantry.filter(p => forms(p.name).some(f => words.some(w => w.startsWith(f) || (f.length >= 6 && w.endsWith(f)))));
+  return forms(name).some(f => words.some(w => w.startsWith(f) || (f.length >= 6 && w.endsWith(f))));
 };
+const uses = m => pantry.filter(p => has(m, p.name));
 // Erst die eigene Kochliste, danach neue Ideen
 async function suggest() {
   const foods = pantry.map(p => p.name).join(', '), box = $('ideas');
@@ -510,7 +511,7 @@ async function suggest() {
     fresh = reply.split('\n').map(l => l.match(/NEU:\s*(.+)/i)?.[1]).filter(Boolean).slice(0, 3);
   } catch (e) { problem = e.message; }
   const card = (title, note, label, run) => { const c = el('div', '', 'card task'), t = el('div'), b = el('button', label, 'ghost'); t.append(el('strong', title), el('small', note)); b.onclick = () => run(b); c.append(t, b); return c; };
-  box.replaceChildren(el('h2', '📒 Aus eurer Kochliste'), ...(own.length ? own.slice(0, 3).map(m => card(m.name, (uses(m).length ? 'Verwertet: ' + uses(m).map(p => p.name).join(', ') : 'Passt laut KI') + (m.done ? ' · schon gekocht' : ''), 'Heute', () => change2(db.from('meals').update({ planned: iso(new Date()), done: false }).eq('id', m.id)))) : [el('div', 'Nichts Passendes auf eurer Liste.', 'card')]),
+  box.replaceChildren(el('h2', '📒 Aus eurer Kochliste'), ...(own.length ? own.map(m => card(m.name, (uses(m).length ? 'Verwertet: ' + uses(m).map(p => p.name).join(', ') : 'Passt laut KI') + (m.done ? ' · schon gekocht' : ''), 'Heute', () => change2(db.from('meals').update({ planned: iso(new Date()), done: false }).eq('id', m.id)))) : [el('div', 'Nichts Passendes auf eurer Liste.', 'card')]),
     el('h2', '✨ Neue Ideen der KI (nicht auf eurer Liste)'), ...(fresh.length ? fresh.map(text => { const [name, ...rest] = text.split(/\s[–-]\s/); return card(name, rest.join(' – '), '+ Liste', async b => { b.disabled = true; await change2(db.from('meals').insert({ household_id: me.household_id, name: name.slice(0, 80) })); b.textContent = '✓'; fillIngredients(); }); }) : [el('div', problem || 'Gerade keine Ideen.', 'card')]));
 }
 function renderMeals() {
@@ -524,11 +525,15 @@ function renderMeals() {
     return r;
   }));
   $('askMeals').hidden = !pantry.length;
-  const sorted = meals.filter(m => $('showCooked').checked || !m.done).sort((a, b) => uses(b).length - uses(a).length || (a.planned || '9999').localeCompare(b.planned || '9999'));
+  const q = $('dsearch').value.trim().toLowerCase();
+  const sorted = meals.filter(m => q ? has(m, q) || (m.name + ' ' + m.ingredients).toLowerCase().includes(q) : $('showCooked').checked || !m.done).sort((a, b) => uses(b).length - uses(a).length || (a.planned || '9999').localeCompare(b.planned || '9999'));
   $('meals').replaceChildren(...(sorted.length ? sorted.map(m => {
-    const c = el('div', '', 'card'), hit = uses(m), row = el('div', '', 'row'), date = el('input'), cooked = el('button', 'Gekocht', 'ghost'), x = el('button', '✕', 'ghost');
+    const c = el('div', '', 'card' + (m.done ? ' cooked' : '')), hit = uses(m), row = el('div', '', 'row'), date = el('input'), cooked = el('button', 'Gekocht', 'ghost'), x = el('button', '✕', 'ghost');
     if (m.done) cooked.textContent = 'Wieder kochen';
-    c.append(el('strong', '🍲 ' + m.name), el('small', m.ingredients || 'Keine Zutaten eingetragen'));
+    const more = el('details');
+    more.append(el('summary', m.ingredients ? 'Zutaten (' + m.ingredients.split(',').length + ')' : 'Noch keine Zutaten'), el('small', m.ingredients));
+    more.open = !!q;
+    c.append(el('strong', '🍲 ' + m.name + (m.done ? ' · schon gekocht' : '')), more);
     const edit = el('button', '✎', 'pen');
     edit.setAttribute('aria-label', 'Bearbeiten');
     edit.onclick = () => { editMeal = m; upload = null; $('ename').value = m.name; $('eing').value = m.ingredients; $('efile').value = ''; $('estate').textContent = m.file_name ? 'Gespeichert: ' + m.file_name : ''; $('mealDialog').showModal(); };
@@ -542,8 +547,8 @@ function renderMeals() {
     x.onclick = () => { if (confirm(m.name + ' löschen?')) change2(db.from('meals').delete().eq('id', m.id)); };
     row.append(date, cooked, x); c.append(row);
     return c;
-  }) : [el('div', 'Noch keine Gerichte.', 'card')]));
-  const next = meals.filter(m => m.planned >= iso(new Date())).sort((a, b) => a.planned.localeCompare(b.planned)).slice(0, 4);
+  }) : [el('div', q ? 'Kein Gericht damit gefunden.' : 'Noch keine Gerichte.', 'card')]));
+  const next = meals.filter(m => m.planned >= iso(new Date())).sort((a, b) => a.planned.localeCompare(b.planned));
   const box = el('div', '', 'card');
   box.append(el('strong', 'Essensplan'), ...(next.length ? next.map(m => el('div', (m.planned === iso(new Date()) ? 'Heute' : new Date(m.planned + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })) + ': ' + m.name)) : [el('div', 'Noch nichts geplant.')]), el('small', 'Antippen zum Planen'));
   const todo = shopping.filter(i => !i.bought).length;
@@ -590,7 +595,7 @@ async function showRecipe(m) {
     if (data.file.startsWith('data:image')) { const img = el('img'); img.src = data.file; $('pages').replaceChildren(img); }
     else if (data.file.startsWith('data:application/pdf')) {
       const doc = await openPdf(data.file), pages = [];
-      for (let n = 1; n <= Math.min(doc.numPages, 5); n++) pages.push(await renderPage(doc, n));
+      for (let n = 1; n <= doc.numPages; n++) pages.push(await renderPage(doc, n));
       $('pages').replaceChildren(...pages);
     } else $('pages').replaceChildren(el('div', new TextDecoder().decode(Uint8Array.from(atob(data.file.split(',')[1]), c => c.charCodeAt(0))), 'answer'));
   } catch { $('pages').replaceChildren(el('div', 'Datei konnte nicht angezeigt werden.')); }
@@ -616,6 +621,22 @@ async function takeRecipe(file) {
     if (found && found !== 'KEINE') { $('eing').value = found.slice(0, 600); $('estate').textContent = 'Zutaten aus der Datei übernommen. Bitte prüfen.'; }
     else $('estate').textContent = 'Keine Zutaten erkannt, die Datei wird trotzdem gespeichert.';
   } catch (e) { $('estate').textContent = (upload ? 'Datei bereit, Lesen fehlgeschlagen: ' : 'Fehler: ') + e.message; }
+}
+async function stitch(files, width = 1100) {
+  const imgs = await Promise.all(files.map(f => createImageBitmap(f)));
+  const hs = imgs.map(i => Math.round(i.height * width / i.width)), total = hs.reduce((a, b) => a + b, 0), k = Math.min(1, 2200 / total);
+  const c = document.createElement('canvas');
+  c.width = width * k; c.height = total * k;
+  let y = 0;
+  imgs.forEach((img, i) => { c.getContext('2d').drawImage(img, 0, y, c.width, hs[i] * k); y += hs[i] * k; });
+  return c.toDataURL('image/jpeg', 0.7);
+}
+const jsonFrom = text => JSON.parse(text.match(/\{[\s\S]*\}/)[0]);
+let pShots = [], dShots = [], dishFile = null;
+const resetShots = () => { pShots = []; dShots = []; dishFile = null; $('pstate').textContent = $('dstate').textContent = ''; };
+function sub(name) {
+  document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== name);
+  document.querySelectorAll('[data-sub]').forEach(b => b.className = b.dataset.sub === name ? '' : 'ghost');
 }
 async function allDone() {
   const data = [];
@@ -948,11 +969,13 @@ $('pantryAdd').onsubmit = async e => {
   e.preventDefault();
   await change2(db.from('pantry').insert({ household_id: me.household_id, name: $('pname').value.trim(), expires: $('pdate').value || null }));
   $('pantryAdd').reset();
+  resetShots();
 };
 $('mealAdd').onsubmit = async e => {
   e.preventDefault();
-  await change2(db.from('meals').insert({ household_id: me.household_id, name: $('mname').value.trim(), ingredients: $('ming').value.trim() }));
+  await change2(db.from('meals').insert({ household_id: me.household_id, name: $('mname').value.trim(), ingredients: $('ming').value.trim(), ...dishFile }));
   $('mealAdd').reset();
+  resetShots();
   fillIngredients();
 };
 const lines = () => [...new Set($('bulk').value.split('\n').map(l => l.replace(/^[\s\-–•○◦*\[\]]+/, '').trim().slice(0, 80)).filter(Boolean))];
@@ -1009,17 +1032,34 @@ async function loadNote() {
 $('note').oninput = () => { $('noteSave').hidden = false; };
 $('efile').onchange = () => $('efile').files[0] && takeRecipe($('efile').files[0]);
 $('pphoto').onchange = async () => {
-  const file = $('pphoto').files[0];
-  if (!file) return;
-  $('pstate').textContent = 'Foto wird erkannt …';
+  pShots = [...pShots, ...$('pphoto').files].slice(-4);
+  $('pphoto').value = '';
+  if (!pShots.length) return;
+  $('pstate').textContent = pShots.length + ' Foto(s) werden erkannt …';
   try {
-    const found = JSON.parse((await readAI({ kind: 'food', image: await shrink(file) })).match(/\{[\s\S]*\}/)[0]);
+    const found = jsonFrom(await readAI({ kind: 'food', image: await stitch(pShots) }));
     $('pname').value = String(found.name || '').slice(0, 60);
     $('pdate').value = /^\d{4}-\d{2}-\d{2}$/.test(found.date) ? found.date : '';
-    $('pstate').textContent = $('pdate').value ? 'Erkannt. Bitte prüfen und mit + speichern.' : 'Datum nicht lesbar, bitte selbst eintragen.';
+    $('pstate').textContent = pShots.length + ' Foto(s) ausgewertet. ' + ($('pdate').value ? 'Bitte prüfen.' : 'Datum fehlt: zweites Foto aufnehmen oder selbst eintragen.');
   } catch (e) { $('pstate').textContent = 'Nicht erkannt: ' + e.message; }
-  $('pphoto').value = '';
 };
+$('dphoto').onchange = async () => {
+  dShots = [...dShots, ...$('dphoto').files].slice(-4);
+  $('dphoto').value = '';
+  if (!dShots.length) return;
+  $('dstate').textContent = dShots.length + ' Foto(s) werden gelesen …';
+  try {
+    const image = await stitch(dShots);
+    dishFile = { file: image, file_name: 'Foto.jpg' };
+    const found = jsonFrom(await readAI({ kind: 'dish', image }));
+    if (found.name) $('mname').value = String(found.name).slice(0, 80);
+    if (found.ingredients) $('ming').value = [].concat(found.ingredients).join(', ').slice(0, 600);
+    $('dstate').textContent = dShots.length + ' Foto(s) ausgewertet. Bitte prüfen. Weitere Seiten kannst du dazunehmen.';
+  } catch (e) { $('dstate').textContent = 'Foto wird gespeichert, Erkennung fehlgeschlagen: ' + e.message; }
+};
+$('dsearch').oninput = renderMeals;
+document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => sub(b.dataset.sub));
+sub('dishes');
 $('notePush').onclick = async () => {
   if (!$('note').value.trim()) { alert('Die Notiz ist leer.'); return; }
   if (!confirm('Notiz als Nachricht an alle schicken?')) return;

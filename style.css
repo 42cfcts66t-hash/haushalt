@@ -152,3 +152,12 @@ button.pen{background:none;color:var(--acc);padding:2px 8px;font-size:1.1rem}
 #pages img,#pages canvas{width:100%;border-radius:8px;margin-bottom:8px}
 #recipe button{width:100%}
 #notePush{width:100%;margin-top:8px}
+nav button svg{display:block;margin:0 auto 2px;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.seg{gap:6px}
+.seg button{padding:10px 4px}
+.photo.wide{display:block;text-align:center;padding:12px;color:var(--acc)}
+#mealAdd,#pantryAdd{margin:6px 0 12px;display:grid;gap:10px}
+#dsearch{margin:6px 0}
+#meals summary{margin:4px 0;font-size:.85rem}
+.entry{display:grid;gap:10px;margin:10px 0}
+.card.cooked{background:#2a9d6f26;border:2px solid #2a9d6f}
