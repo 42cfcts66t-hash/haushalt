@@ -37,8 +37,8 @@ function card(t) {
   return c;
 }
 // feste Elemente der Übersicht: werden verschoben oder versteckt, nie entfernt
-const FIXED = { tiles: 'tiles', plan: 'openPlan', trash: 'trash', weather: 'weather', meals: 'mealsHome', light: 'lightHome' };
-const BLOCKS = { tiles: 'Zähler', plan: 'Woche planen und Urlaub', trash: 'Müllabholung', weather: 'Wetter', meals: 'Essensplan', light: 'Licht', hints: 'Hinweise und Vorschläge', chart: 'Verlauf', activity: 'Letzte Aktivität', late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
+const FIXED = { tiles: 'tiles', plan: 'openPlan', trash: 'trash', weather: 'weather', meals: 'mealsHome', light: 'lightHome', vouchers: 'voucherHome' };
+const BLOCKS = { tiles: 'Zähler', plan: 'Woche planen und Urlaub', trash: 'Müllabholung', weather: 'Wetter', meals: 'Essensplan', light: 'Licht', vouchers: 'Gutscheine', hints: 'Hinweise und Vorschläge', chart: 'Verlauf', activity: 'Letzte Aktivität', late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
 let layout = Object.keys(BLOCKS).map(id => ({ id, on: true })), cats = [], done = [], cursor = new Date(), picked = iso(new Date()), weekly = false;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const monday = d => addDays(d, -((d.getDay() + 6) % 7));
@@ -118,6 +118,8 @@ function hintsCard() {
   if (late.length) add('Hoch', late.length + ' überfällig', late.slice(0, 3).map(t => t.title).join(', '));
   const soon = pantry.filter(p => p.expires && p.expires <= iso(addDays(new Date(), 3)));
   if (soon.length) add('Hoch', 'Bald verbrauchen', soon.map(p => p.name).join(', '));
+  const due = vouchers.filter(v => !v.used && v.expires && v.expires >= iso(new Date()) && v.expires <= iso(addDays(new Date(), 30)));
+  if (due.length) add('Mittel', 'Gutscheine laufen ab', due.map(v => v.name + ' (' + de(v.expires + 'T12:00') + ')').join(', '));
   const bins = pickups.filter(p => p.day === iso(addDays(new Date(), 1)));
   if (bins.length) add('Mittel', 'Morgen Müllabfuhr', bins.map(p => p.title).join(', '));
   for (const t of tasks.filter(t => t.status === 'active')) {
@@ -540,7 +542,6 @@ async function loadMeals() {
   if (m.error || p.error) { $('meals').replaceChildren(el('div', 'Essensplan noch nicht eingerichtet (SQL 09 bis 13).', 'card')); return; }
   meals = m.data; pantry = p.data;
   renderMeals(); renderCalendar(); renderHome();
-  fillPhotos();
 }
 function renderShop() {
   $('shop').replaceChildren(...[...shopping].sort((a, b) => a.bought - b.bought).map(i => {
@@ -634,10 +635,10 @@ function renderMeals() {
     if (m.ingredients) more.append(el('small', 'Blau: von der KI · Orange: von euch'));
     more.open = !!q;
     c.append(el('strong', '🍲 ' + m.name + (m.done ? ' · schon gekocht' : '')), more);
-    if (m.photo) {
+    if (m.photo && !m.photo_auto) {
       const fig = el('figure'), img = el('img');
       img.src = m.photo; img.alt = m.name; img.loading = 'lazy';
-      fig.append(img, el('figcaption', m.photo_auto ? 'Auto · Wikipedia' : 'Eigenes Foto'));
+      fig.append(img, el('figcaption', 'Eigenes Foto'));
       c.prepend(fig);
     }
     const edit = el('button', '✎', 'pen');
@@ -747,31 +748,30 @@ function sub(name) {
 }
 const parts = text => String(text || '').split(',').map(x => x.trim()).filter(Boolean);
 let aiAdd = '', aiNow = null, newPhoto = null;
-// echtes Symbolfoto aus der deutschen Wikipedia
-async function findPhoto(name) {
-  const longest = name.split(/[^\p{L}]+/u).sort((a, b) => b.length - a.length)[0];
-  for (const term of [name, longest]) {
-    if (!term) continue;
-    const r = await fetch('https://de.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=3&prop=pageimages&piprop=thumbnail&pithumbsize=600&gsrsearch=' + encodeURIComponent(term));
-    if (!r.ok) throw new Error();
-    const hit = Object.values((await r.json()).query?.pages || {}).sort((a, b) => a.index - b.index).find(p => p.thumbnail);
-    if (hit) return hit.thumbnail.source;
-  }
-  return '';
-}
-let searching = false;
-const tried = new Set(); // jedes Gericht nur einmal je Sitzung suchen
-async function fillPhotos() {
-  if (searching) return;
-  const open = meals.filter(m => m.photo === null && !tried.has(m.id));
-  if (!open.length) return;
-  searching = true;
-  try {
-    for (const m of open) tried.add(m.id);
-    for (const m of open) await db.from('meals').update({ photo: await findPhoto(m.name), photo_auto: true }).eq('id', m.id);
-    searching = false;
-    await loadMeals();
-  } catch { searching = false; }
+let vouchers = [];
+async function loadVouchers() {
+  const { data, error } = await db.from('vouchers').select('*').order('expires');
+  if (error) { $('vouchers').replaceChildren(el('small', 'Noch nicht eingerichtet (14_update.sql).')); return; }
+  vouchers = data;
+  const soon = iso(addDays(new Date(), 30)), today = iso(new Date());
+  const open = data.filter(v => !v.used), used = data.filter(v => v.used);
+  const row = v => {
+    const r = el('div', '', 'act voucher'), info = el('div'), done = el('button', v.used ? '↺' : '✓', 'ghost'), x = el('button', '✕', 'ghost');
+    const late = v.expires && v.expires < today, near = v.expires && v.expires <= soon;
+    info.append(el('strong', v.name), el('small', [v.expires ? (late ? 'abgelaufen am ' : 'einlösen bis ') + new Date(v.expires + 'T12:00').toLocaleDateString('de-DE') : 'ohne Ablauf', v.note].filter(Boolean).join(' · '), !v.used && near ? 'down' : ''));
+    done.setAttribute('aria-label', v.used ? 'Wieder offen' : 'Eingelöst');
+    done.onclick = async () => { if (!fail((await db.from('vouchers').update({ used: !v.used }).eq('id', v.id)).error)) loadVouchers(); };
+    x.setAttribute('aria-label', 'Gutschein löschen');
+    x.onclick = async () => { if (confirm(v.name + ' löschen?') && !fail((await db.from('vouchers').delete().eq('id', v.id)).error)) loadVouchers(); };
+    if (v.image) { const img = el('img', '', 'thumb'); img.src = v.image; img.alt = v.name; img.onclick = () => { $('bigPic').src = v.image; $('picture').showModal(); }; r.append(img); }
+    r.append(info, done, x);
+    return r;
+  };
+  const past = el('details');
+  past.append(el('summary', 'Eingelöst (' + used.length + ')'), ...used.map(row));
+  $('vouchers').replaceChildren(...(open.length ? open.map(row) : [el('small', 'Keine offenen Gutscheine.')]), ...(used.length ? [past] : []));
+  $('vsummary').replaceChildren(...(open.length ? open.map(v => el('div', v.name + (v.expires ? ' · bis ' + new Date(v.expires + 'T12:00').toLocaleDateString('de-DE') : ''), v.expires && v.expires <= soon ? 'down' : '')) : [el('div', 'Keine offenen Gutscheine.')]));
+  renderHome();
 }
 async function allDone() {
   const data = [];
@@ -793,7 +793,7 @@ async function loadTasks() {
   const saved = l.data[0]?.layout || [];
   if (saved.length) {
     const fresh = layout.filter(x => !saved.some(y => y.id === x.id));
-    const dash = ['hints', 'chart', 'activity'], list = [...fresh.filter(x => FIXED[x.id] && x.id !== 'light'), ...saved.filter(x => BLOCKS[x.id])];
+    const dash = ['vouchers', 'hints', 'chart', 'activity'], list = [...fresh.filter(x => FIXED[x.id] && x.id !== 'light' && x.id !== 'vouchers'), ...saved.filter(x => BLOCKS[x.id])];
     list.splice(list.findIndex(x => x.id === 'tiles') + 1, 0, ...fresh.filter(x => dash.includes(x.id)));
     layout = [...list, ...fresh.filter(x => !list.includes(x) && !dash.includes(x.id))];
   }
@@ -846,6 +846,8 @@ async function load() {
   loadMeals();
   loadNote();
   loadLight();
+  loadVouchers();
+  window.voucherChannel ||= db.channel('vouchers').on('postgres_changes', { event: '*', schema: 'public', table: 'vouchers' }, loadVouchers).subscribe();
   window.noteChannel ||= db.channel('note').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'household_settings' }, loadNote).subscribe();
   loadPlan();
   loadTrash();
@@ -1172,15 +1174,25 @@ $('ephoto').onchange = async () => {
   const file = $('ephoto').files[0];
   if (!file) return;
   newPhoto = { photo: await shrink(file, 800), photo_auto: false };
-  $('ephotoState').textContent = 'Eigenes Foto ausgewählt ✓';
-};
-$('ephotoNew').onclick = async () => {
-  $('ephotoState').textContent = 'Suche …';
+  $('ephotoState').textContent = 'Foto ausgewählt, die KI liest mit …';
   try {
-    const url = await findPhoto($('ename').value.trim());
-    if (url) newPhoto = { photo: url, photo_auto: true };
-    $('ephotoState').textContent = url ? 'Bild gefunden, mit Speichern übernehmen.' : 'Kein passendes Bild gefunden.';
-  } catch { $('ephotoState').textContent = 'Suche gerade nicht möglich.'; }
+    const found = jsonFrom(await readAI({ kind: 'dish', image: newPhoto.photo }));
+    const text = [].concat(found.ingredients || []).join(', ').slice(0, 600);
+    if (text && (!$('eing').value.trim() || confirm('Zutaten durch die aus dem Foto ersetzen?'))) $('eing').value = aiNow = text;
+    $('ephotoState').textContent = 'Foto wird mit Speichern übernommen.';
+  } catch { $('ephotoState').textContent = 'Foto wird gespeichert, Zutaten ließen sich nicht lesen.'; }
+};
+$('vcard').onclick = () => { go('meals'); sub('stock'); };
+$('vphoto').onchange = () => { $('vstate').textContent = $('vphoto').files[0] ? 'Foto ausgewählt ✓' : ''; };
+$('vadd').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const file = $('vphoto').files[0];
+    const { error } = await db.from('vouchers').insert({ household_id: me.household_id, name: $('vname').value.trim(), note: $('vnote').value.trim(), expires: $('vdate').value || null, ...(file ? { image: await shrink(file, 1100) } : {}) });
+    if (fail(error)) return;
+    $('vadd').reset(); $('vstate').textContent = '';
+    loadVouchers();
+  } catch (err) { fail(err); }
 };
 $('efile').onchange = () => $('efile').files[0] && takeRecipe($('efile').files[0]);
 $('pphoto').onchange = async () => {
@@ -1202,7 +1214,7 @@ $('dphoto').onchange = async () => {
   $('dstate').textContent = dShots.length + ' Foto(s) werden gelesen …';
   try {
     const image = await stitch(dShots);
-    dishFile = { file: image, file_name: 'Foto.jpg' };
+    dishFile = { file: image, file_name: 'Foto.jpg', photo: await shrink(dShots[0], 800), photo_auto: false };
     const found = jsonFrom(await readAI({ kind: 'dish', image }));
     if (found.name) $('mname').value = String(found.name).slice(0, 80);
     if (found.ingredients) $('ming').value = aiAdd = [].concat(found.ingredients).join(', ').slice(0, 600);

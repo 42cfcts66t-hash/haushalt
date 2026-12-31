@@ -192,3 +192,8 @@ figcaption{position:absolute;right:6px;bottom:6px;font-size:.62rem;background:#0
 .chip{font-size:.8rem;padding:2px 8px;border-radius:8px}
 .chip.ai{background:#3b82f633;color:#8db8ff}
 .chip.own{background:#ff6a2c33;color:#ffa37a}
+.voucher{display:flex;align-items:center}
+.voucher>div{flex:1;min-width:0}
+.voucher button{padding:8px 12px}
+#voucherHome summary{margin-top:10px}
+#vcard{cursor:pointer}

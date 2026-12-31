@@ -8,7 +8,7 @@
 <title>Haushalt</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=33">
 </head>
 <body>
 <main>
@@ -39,7 +39,7 @@
       <h1 id="hello"></h1>
       <p class="sub" id="date"></p>
       <div class="card"><strong>📌 Notiz für alle</strong><textarea id="note" rows="3" maxlength="2000" placeholder="Hier kann jeder etwas hinterlassen"></textarea><button id="noteSave" hidden>Notiz speichern</button><button class="ghost" id="notePush">🔔 Alle benachrichtigen</button></div>
-      <div class="tiles" id="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offen</div><div class="card"><b id="due0"></b>Heute fällig</div><div class="card" id="planTile" role="button" tabindex="0"><b id="planned"></b>Geplant</div><div class="card"><b id="week7"></b>Erledigt (7 Tage)<small id="trend"></small></div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="trash"></div><div id="weather"></div><div id="mealsHome"></div><div id="lightHome"></div><div id="today"></div>
+      <div class="tiles" id="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offen</div><div class="card"><b id="due0"></b>Heute fällig</div><div class="card" id="planTile" role="button" tabindex="0"><b id="planned"></b>Geplant</div><div class="card"><b id="week7"></b>Erledigt (7 Tage)<small id="trend"></small></div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="trash"></div><div id="weather"></div><div id="mealsHome"></div><div id="lightHome"></div><div id="voucherHome"><div class="card" id="vcard" role="button" tabindex="0"><strong>🎟️ Gutscheine</strong><div id="vsummary"></div><small>Antippen zum Verwalten</small></div></div><div id="today"></div>
     </section>
     <section data-tab="tasks" hidden><h1>Aufgaben</h1><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fstate" aria-label="Status"><option value="">Alle</option><option value="late">Offen</option><option value="plan">Geplant</option></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
     <section data-tab="wetter" hidden><button class="quiet" data-go="home">‹ Zurück</button><div id="sky"></div></section>
@@ -61,6 +61,8 @@
       <div data-pane="stock" hidden>
         <form id="pantryAdd" class="entry"><label class="photo wide">📷 Foto aufnehmen oder wählen (auch zwei)<input id="pphoto" type="file" accept="image/*" multiple hidden></label><small id="pstate"></small><input id="pname" placeholder="Lebensmittel" minlength="2" maxlength="60" required><label>Haltbar bis<input id="pdate" type="date"></label><button>Hinzufügen</button></form>
         <div id="pantry"></div><button class="ghost" id="askMeals" hidden>Was können wir damit kochen?</button><div id="ideas"></div>
+        <h2>🎟️ Gutscheine</h2><div class="card"><div id="vouchers"></div>
+        <details><summary>＋ Gutschein eintragen</summary><form id="vadd" class="entry"><label class="photo wide">📷 Foto aufnehmen oder wählen<input id="vphoto" type="file" accept="image/*" hidden></label><small id="vstate"></small><input id="vname" placeholder="Gutschein von …" maxlength="80" required><input id="vnote" placeholder="Wert, von wem geschenkt" maxlength="200"><label>Einlösen bis<input id="vdate" type="date"></label><button>Hinzufügen</button></form></details></div>
       </div>
     </section>
     <section data-tab="plan" hidden><h1>Planung</h1><button class="quiet" data-go="home">‹ Zurück</button>
@@ -91,7 +93,7 @@
         <div id="tlist"></div></details>
       <details class="card acc"><summary>🌦️ Wetterwarnung ab</summary><form id="limits"><label>Regen in 24 Stunden (mm)<input id="rain" type="number" min="1" required></label><label>Böen (km/h)<input id="gust" type="number" min="10" required></label><button>Speichern</button></form></details>
       <details class="card acc"><summary>👤 Konto</summary><div id="members"></div><button id="rename">Namen ändern</button><button id="pwOpen">Passwort ändern</button><button id="logout" class="quiet">Abmelden</button></details>
-      <p class="sub">Version 1.5</p>
+      <p class="sub">Version 1.6</p>
     </section>
     <nav>
       <button data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>Übersicht</button>
@@ -143,7 +145,6 @@
 <dialog id="mealDialog"><form>
 <h2>Gericht bearbeiten</h2>
 <label class="photo wide">📷 Eigenes Bild vom Gericht<input id="ephoto" type="file" accept="image/*" hidden></label><small id="ephotoState"></small>
-<button type="button" class="quiet" id="ephotoNew">Automatisches Bild neu suchen</button>
 <label class="photo wide">📎 Rezept: Foto, PDF oder Text<input id="efile" type="file" accept="image/*,application/pdf,text/plain" hidden></label><small id="estate"></small>
 <label>Name<input id="ename" maxlength="80" required></label>
 <label>Zutaten (mit Komma getrennt, eigene einfach ergänzen)<textarea id="eing" rows="6" maxlength="600"></textarea></label>
@@ -163,7 +164,8 @@
 <button type="button" class="quiet" data-close>Später entscheiden</button>
 </form></dialog>
 </main>
+<script>addEventListener('error', e => { const m = document.getElementById('msg'); if (m && e.message) m.textContent = 'Fehler beim Laden: ' + e.message; });</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=30"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
