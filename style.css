@@ -197,3 +197,5 @@ figcaption{position:absolute;right:6px;bottom:6px;font-size:.62rem;background:#0
 .voucher button{padding:8px 12px}
 #voucherHome summary{margin-top:10px}
 #vcard{cursor:pointer}
+#toStats{width:100%;margin-bottom:8px}
+.seg button{font-size:.8rem;min-width:0}

@@ -38,7 +38,7 @@ function card(t) {
 }
 // feste Elemente der Übersicht: werden verschoben oder versteckt, nie entfernt
 const FIXED = { tiles: 'tiles', plan: 'openPlan', trash: 'trash', weather: 'weather', meals: 'mealsHome', light: 'lightHome', vouchers: 'voucherHome' };
-const BLOCKS = { tiles: 'Zähler', plan: 'Woche planen und Urlaub', trash: 'Müllabholung', weather: 'Wetter', meals: 'Essensplan', light: 'Licht', vouchers: 'Gutscheine', hints: 'Hinweise und Vorschläge', chart: 'Verlauf', activity: 'Letzte Aktivität', late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
+const BLOCKS = { tiles: 'Zähler', plan: 'Woche planen und Urlaub', trash: 'Müllabholung', weather: 'Wetter', meals: 'Essensplan', light: 'Licht', vouchers: 'Pinnwand', hints: 'Hinweise und Vorschläge', chart: 'Verlauf', activity: 'Letzte Aktivität', late: 'Überfällig', today: 'Heute', confirm: 'Termin bestätigen', week: 'Nächste 7 Tage', cal: 'Diese Woche', stats: 'Statistik' };
 let layout = Object.keys(BLOCKS).map(id => ({ id, on: true })), cats = [], done = [], cursor = new Date(), picked = iso(new Date()), weekly = false;
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const monday = d => addDays(d, -((d.getDay() + 6) % 7));
@@ -54,7 +54,7 @@ function dayButton(d, dim) {
   const key = iso(d), b = el('button', String(d.getDate()), 'day' + (key === picked ? ' sel' : '') + (dim ? ' dim' : ''));
   const due = tasks.some(t => t.status === 'active' && t.next_due_date === key);
   const did = done.some(c => iso(new Date(c.completed_at)) === key);
-  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') + (meals.some(m => m.planned === key) ? '🍲' : '') , due && key < iso(new Date()) ? 'red' : ''));
+  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') + (meals.some(m => m.planned === key) ? '🍲' : '') + (birthdaysOn(key).length ? '🎂' : '') , due && key < iso(new Date()) ? 'red' : ''));
   const bins = el('span', '', 'bins');
   bins.append(...pickups.filter(p => p.day === key).map(p => dot(p.title)));
   b.append(bins);
@@ -86,6 +86,7 @@ function renderCalendar() {
   did.push(...pickups.filter(p => p.day === picked).map(p => { const c = el('div', '', 'card'); c.append(binLine(p.title, p.title + ' wird abgeholt')); return c; }));
   did.push(...onVacation(picked).map(a => el('div', '✈️ ' + nameOf(a.member_id) + ' ist im Urlaub', 'card')));
   did.push(...meals.filter(m => m.planned === picked).map(m => el('div', '🍲 ' + m.name, 'card')));
+  did.push(...birthdaysOn(picked).map(p => el('div', '🎂 ' + p.title + ' hat Geburtstag', 'card')));
   $('dayList').replaceChildren(el('h2', de(picked + 'T12:00')), ...(due.length + did.length ? [...due, ...did] : [el('div', 'Keine Einträge.', 'card')]));
 }
 // Verlauf als weiche Linie über 8 Wochen
@@ -120,6 +121,10 @@ function hintsCard() {
   if (soon.length) add('Hoch', 'Bald verbrauchen', soon.map(p => p.name).join(', '));
   const due = vouchers.filter(v => !v.used && v.expires && v.expires >= iso(new Date()) && v.expires <= iso(addDays(new Date(), 30)));
   if (due.length) add('Mittel', 'Gutscheine laufen ab', due.map(v => v.name + ' (' + de(v.expires + 'T12:00') + ')').join(', '));
+  for (const p of pins.filter(p => p.kind === 'birthday')) {
+    const b = nextBirthday(p.day);
+    if (b.date <= iso(addDays(new Date(), 14))) add('Mittel', '🎂 ' + p.title + ' am ' + de(b.date + 'T12:00'), 'Wird ' + b.age + '. Geschenk schon da?');
+  }
   const bins = pickups.filter(p => p.day === iso(addDays(new Date(), 1)));
   if (bins.length) add('Mittel', 'Morgen Müllabfuhr', bins.map(p => p.title).join(', '));
   for (const t of tasks.filter(t => t.status === 'active')) {
@@ -773,6 +778,61 @@ async function loadVouchers() {
   $('vsummary').replaceChildren(...(open.length ? open.map(v => el('div', v.name + (v.expires ? ' · bis ' + new Date(v.expires + 'T12:00').toLocaleDateString('de-DE') : ''), v.expires && v.expires <= soon ? 'down' : '')) : [el('div', 'Keine offenen Gutscheine.')]));
   renderHome();
 }
+let pins = [], pinKind = 'voucher';
+const PIN = { gift: ['Geschenkidee', 'Für wen? Preis, Link …', 'Bis wann (z. B. Anlass)'], wish: ['Mein Wunsch', 'Preis, Link, Größe …', 'Wunschdatum'], birthday: ['Name', 'Notiz, Geschenkidee …', 'Geburtsdatum'] };
+function pinTab(kind) {
+  pinKind = kind;
+  document.querySelectorAll('[data-pin]').forEach(b => b.className = b.dataset.pin === kind ? '' : 'ghost');
+  $('voucherPane').hidden = kind !== 'voucher';
+  $('pinPane').hidden = kind === 'voucher';
+  if (kind === 'voucher') return;
+  const [name, note, date] = PIN[kind];
+  $('kname').placeholder = name; $('knote').placeholder = note; $('kdayLabel').firstChild.textContent = date;
+  $('kday').required = kind === 'birthday';
+  $('ksecret').checked = kind === 'gift';
+  renderPins();
+}
+// nächster Geburtstag ab heute
+function nextBirthday(day) {
+  const [y, m, d] = day.split('-').map(Number), now = new Date();
+  let next = new Date(now.getFullYear(), m - 1, d);
+  if (iso(next) < iso(now)) next = new Date(now.getFullYear() + 1, m - 1, d);
+  return { date: iso(next), age: next.getFullYear() - y };
+}
+const birthdaysOn = key => pins.filter(p => p.kind === 'birthday' && p.day?.slice(5) === key.slice(5));
+function renderPins() {
+  const list = pins.filter(p => p.kind === pinKind);
+  if (pinKind === 'birthday') list.sort((a, b) => nextBirthday(a.day).date.localeCompare(nextBirthday(b.day).date));
+  const card = p => {
+    const c = el('div', '', 'card' + (p.done ? ' cooked' : '')), row = el('div', '', 'act voucher'), info = el('div'), x = el('button', '✕', 'ghost');
+    const b = p.kind === 'birthday' && nextBirthday(p.day);
+    info.append(el('strong', p.title + (p.secret ? ' 🔒' : '')), el('small', [b ? de(b.date + 'T12:00') + ' · wird ' + b.age : p.day ? new Date(p.day + 'T12:00').toLocaleDateString('de-DE') : '', p.note].filter(Boolean).join(' · ')));
+    if (p.image) { const img = el('img', '', 'thumb'); img.src = p.image; img.alt = p.title; img.onclick = () => { $('bigPic').src = p.image; $('picture').showModal(); }; row.append(img); }
+    row.append(info);
+    if (p.kind !== 'birthday') {
+      const ok = el('button', p.done ? '↺' : '✓', 'ghost');
+      ok.setAttribute('aria-label', p.done ? 'Wieder offen' : 'Erledigt');
+      ok.onclick = async () => { if (!fail((await db.from('pins').update({ done: !p.done }).eq('id', p.id)).error)) loadPins(); };
+      row.append(ok);
+    }
+    x.setAttribute('aria-label', 'Löschen');
+    x.onclick = async () => { if (confirm(p.title + ' löschen?') && !fail((await db.from('pins').delete().eq('id', p.id)).error)) loadPins(); };
+    row.append(x); c.append(row);
+    return c;
+  };
+  const open = list.filter(p => !p.done), old = list.filter(p => p.done), past = el('details');
+  past.append(el('summary', (pinKind === 'gift' ? 'Schon verschenkt' : 'Erfüllt') + ' (' + old.length + ')'), ...old.map(card));
+  $('pins').replaceChildren(...(open.length ? open.map(card) : [el('div', 'Noch nichts eingetragen.', 'card')]), ...(old.length ? [past] : []));
+}
+async function loadPins() {
+  const { data, error } = await db.from('pins').select('*').order('day');
+  if (error) { $('pins').replaceChildren(el('div', 'Noch nicht eingerichtet (15_pinnwand.sql).', 'card')); return; }
+  pins = data;
+  if (pinKind !== 'voucher') renderPins();
+  const limit = iso(addDays(new Date(), 30));
+  $('bsummary').replaceChildren(...pins.filter(p => p.kind === 'birthday' && nextBirthday(p.day).date <= limit).sort((a, b) => nextBirthday(a.day).date.localeCompare(nextBirthday(b.day).date)).map(p => el('div', '🎂 ' + p.title + ' · ' + de(nextBirthday(p.day).date + 'T12:00'))));
+  renderCalendar(); renderHome();
+}
 async function allDone() {
   const data = [];
   for (let from = 0; ; from += 1000) {
@@ -847,6 +907,8 @@ async function load() {
   loadNote();
   loadLight();
   loadVouchers();
+  loadPins();
+  window.pinChannel ||= db.channel('pins').on('postgres_changes', { event: '*', schema: 'public', table: 'pins' }, loadPins).subscribe();
   window.voucherChannel ||= db.channel('vouchers').on('postgres_changes', { event: '*', schema: 'public', table: 'vouchers' }, loadVouchers).subscribe();
   window.noteChannel ||= db.channel('note').on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'household_settings' }, loadNote).subscribe();
   loadPlan();
@@ -1182,7 +1244,19 @@ $('ephoto').onchange = async () => {
     $('ephotoState').textContent = 'Foto wird mit Speichern übernommen.';
   } catch { $('ephotoState').textContent = 'Foto wird gespeichert, Zutaten ließen sich nicht lesen.'; }
 };
-$('vcard').onclick = () => { go('meals'); sub('stock'); };
+$('vcard').onclick = () => { go('pins'); pinTab('voucher'); };
+document.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => pinTab(b.dataset.pin));
+$('kphoto').onchange = () => { $('kstate').textContent = $('kphoto').files[0] ? 'Foto ausgewählt ✓' : ''; };
+$('pinAdd').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const file = $('kphoto').files[0];
+    const { error } = await db.from('pins').insert({ household_id: me.household_id, kind: pinKind, title: $('kname').value.trim(), note: $('knote').value.trim(), day: $('kday').value || null, secret: $('ksecret').checked, ...(file ? { image: await shrink(file, 1000) } : {}) });
+    if (fail(error)) return;
+    $('pinAdd').reset(); $('kstate').textContent = ''; pinTab(pinKind); loadPins();
+  } catch (err) { fail(err); }
+};
+pinTab('voucher');
 $('vphoto').onchange = () => { $('vstate').textContent = $('vphoto').files[0] ? 'Foto ausgewählt ✓' : ''; };
 $('vadd').onsubmit = async e => {
   e.preventDefault();
