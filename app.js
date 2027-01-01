@@ -54,7 +54,7 @@ function dayButton(d, dim) {
   const key = iso(d), b = el('button', String(d.getDate()), 'day' + (key === picked ? ' sel' : '') + (dim ? ' dim' : ''));
   const due = tasks.some(t => t.status === 'active' && t.next_due_date === key);
   const did = done.some(c => iso(new Date(c.completed_at)) === key);
-  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') + (meals.some(m => m.planned === key) ? '🍲' : '') + (birthdaysOn(key).length ? '🎂' : '') , due && key < iso(new Date()) ? 'red' : ''));
+  b.append(el('i', (due ? '●' : '') + (did ? '✓' : '') + (meals.some(m => m.planned === key) ? '🍲' : '') , due && key < iso(new Date()) ? 'red' : ''));
   const bins = el('span', '', 'bins');
   bins.append(...pickups.filter(p => p.day === key).map(p => dot(p.title)));
   b.append(bins);
@@ -86,7 +86,6 @@ function renderCalendar() {
   did.push(...pickups.filter(p => p.day === picked).map(p => { const c = el('div', '', 'card'); c.append(binLine(p.title, p.title + ' wird abgeholt')); return c; }));
   did.push(...onVacation(picked).map(a => el('div', '✈️ ' + nameOf(a.member_id) + ' ist im Urlaub', 'card')));
   did.push(...meals.filter(m => m.planned === picked).map(m => el('div', '🍲 ' + m.name, 'card')));
-  did.push(...birthdaysOn(picked).map(p => el('div', '🎂 ' + p.title + ' hat Geburtstag', 'card')));
   $('dayList').replaceChildren(el('h2', de(picked + 'T12:00')), ...(due.length + did.length ? [...due, ...did] : [el('div', 'Keine Einträge.', 'card')]));
 }
 // Verlauf als weiche Linie über 8 Wochen
@@ -121,10 +120,6 @@ function hintsCard() {
   if (soon.length) add('Hoch', 'Bald verbrauchen', soon.map(p => p.name).join(', '));
   const due = vouchers.filter(v => !v.used && v.expires && v.expires >= iso(new Date()) && v.expires <= iso(addDays(new Date(), 30)));
   if (due.length) add('Mittel', 'Gutscheine laufen ab', due.map(v => v.name + ' (' + de(v.expires + 'T12:00') + ')').join(', '));
-  for (const p of pins.filter(p => p.kind === 'birthday')) {
-    const b = nextBirthday(p.day);
-    if (b.date <= iso(addDays(new Date(), 14))) add('Mittel', '🎂 ' + p.title + ' am ' + de(b.date + 'T12:00'), 'Wird ' + b.age + '. Geschenk schon da?');
-  }
   const bins = pickups.filter(p => p.day === iso(addDays(new Date(), 1)));
   if (bins.length) add('Mittel', 'Morgen Müllabfuhr', bins.map(p => p.title).join(', '));
   for (const t of tasks.filter(t => t.status === 'active')) {
@@ -216,12 +211,12 @@ function renderLayout() {
 }
 async function saveLayout() {
   renderLayout(); renderHome();
-  const { error } = await db.from('dashboard_layouts').upsert({ household_id: me.household_id, layout, updated_at: new Date().toISOString() });
+  const { error } = await db.from('user_layouts').upsert({ user_id: me.user_id, layout });
   fail(error);
 }
 function render(target, groups, source = tasks) {
   const nodes = groups.flatMap(g => {
-    const items = source.filter(t => group(t) === g).sort((a, b) => (a.next_due_date || '').localeCompare(b.next_due_date || '') || rank[a.priority] - rank[b.priority]);
+    const items = source.filter(t => group(t) === g).sort((a, b) => target === 'list' && $('tsort').value === 'name' ? a.title.localeCompare(b.title, 'de') : (a.next_due_date || '').localeCompare(b.next_due_date || '') || rank[a.priority] - rank[b.priority]);
     return items.length ? [el('h2', g), ...items.map(card)] : [];
   });
   $(target).replaceChildren(...(nodes.length ? nodes : [el('div', 'Nichts offen.', 'card')]));
@@ -549,7 +544,7 @@ async function loadMeals() {
   renderMeals(); renderCalendar(); renderHome();
 }
 function renderShop() {
-  $('shop').replaceChildren(...[...shopping].sort((a, b) => a.bought - b.bought).map(i => {
+  $('shop').replaceChildren(...[...shopping].sort((a, b) => a.bought - b.bought || ($('ssort').value === 'name' ? a.name.localeCompare(b.name, 'de') : 0)).map(i => {
     const r = el('div', '', 'card task' + (i.bought ? ' bought' : '')), b = el('button', i.bought ? '↺' : '✓', 'ghost');
     b.setAttribute('aria-label', i.bought ? 'Doch noch kaufen' : 'Gekauft');
     b.onclick = () => change2(db.from('shopping').update({ bought: !i.bought }).eq('id', i.id));
@@ -629,10 +624,10 @@ function renderMeals() {
   }));
   $('askMeals').hidden = !pantry.length;
   const q = $('dsearch').value.trim().toLowerCase();
-  const sorted = meals.filter(m => q ? has(m, q) || (m.name + ' ' + m.ingredients).toLowerCase().includes(q) : $('showCooked').checked || !m.done).sort((a, b) => uses(b).length - uses(a).length || (a.planned || '9999').localeCompare(b.planned || '9999'));
+  const sorted = meals.filter(m => q ? has(m, q) || (m.name + ' ' + m.ingredients).toLowerCase().includes(q) : $('showCooked').checked || !m.done).sort($('msort').value === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') : $('msort').value === 'date' ? (a, b) => (a.planned || '9999').localeCompare(b.planned || '9999') : (a, b) => uses(b).length - uses(a).length || (a.planned || '9999').localeCompare(b.planned || '9999'));
   $('meals').replaceChildren(...(sorted.length ? sorted.map(m => {
-    const c = el('div', '', 'card' + (m.done ? ' cooked' : '')), hit = uses(m), row = el('div', '', 'row'), date = el('input'), cooked = el('button', 'Gekocht', 'ghost'), x = el('button', '✕', 'ghost');
-    if (m.done) cooked.textContent = 'Wieder kochen';
+    const c = el('div', '', 'card' + (m.done ? ' cooked' : '')), hit = uses(m), row = el('div', '', 'row'), date = el('input'), cooked = el('button', '✓ Gekocht', 'ghost'), x = el('button', '✕', 'ghost');
+    if (m.done) cooked.textContent = '↺ Wieder kochen';
     const more = el('details');
     const ai = new Set(parts(m.ai_ingredients).map(x => x.toLowerCase())), chips = el('div', '', 'chips');
     chips.append(...parts(m.ingredients).map(x => el('span', x, ai.has(x.toLowerCase()) ? 'chip ai' : 'chip own')));
@@ -759,7 +754,7 @@ async function loadVouchers() {
   if (error) { $('vouchers').replaceChildren(el('small', 'Noch nicht eingerichtet (14_update.sql).')); return; }
   vouchers = data;
   const soon = iso(addDays(new Date(), 30)), today = iso(new Date());
-  const open = data.filter(v => !v.used), used = data.filter(v => v.used);
+  const open = data.filter(v => !v.used).sort((a, b) => $('vsort').value === 'name' ? a.name.localeCompare(b.name, 'de') : (a.expires || '9999').localeCompare(b.expires || '9999')), used = data.filter(v => v.used);
   const row = v => {
     const r = el('div', '', 'act voucher'), info = el('div'), done = el('button', v.used ? '↺' : '✓', 'ghost'), x = el('button', '✕', 'ghost');
     const late = v.expires && v.expires < today, near = v.expires && v.expires <= soon;
@@ -769,7 +764,10 @@ async function loadVouchers() {
     x.setAttribute('aria-label', 'Gutschein löschen');
     x.onclick = async () => { if (confirm(v.name + ' löschen?') && !fail((await db.from('vouchers').delete().eq('id', v.id)).error)) loadVouchers(); };
     if (v.image) { const img = el('img', '', 'thumb'); img.src = v.image; img.alt = v.name; img.onclick = () => { $('bigPic').src = v.image; $('picture').showModal(); }; r.append(img); }
-    r.append(info, done, x);
+    const pen = el('button', '✎', 'ghost');
+    pen.setAttribute('aria-label', 'Bearbeiten');
+    pen.onclick = () => { editVoucher = v; $('vename').value = v.name; $('venote').value = v.note; $('vedate').value = v.expires || ''; $('vephoto').value = ''; $('vestate').textContent = v.image ? 'Foto vorhanden' : ''; $('vedit').showModal(); };
+    r.append(info, pen, done, x);
     return r;
   };
   const past = el('details');
@@ -779,7 +777,7 @@ async function loadVouchers() {
   renderHome();
 }
 let pins = [], pinKind = 'voucher';
-const PIN = { gift: ['Geschenkidee', 'Für wen? Preis, Link …', 'Bis wann (z. B. Anlass)'], wish: ['Mein Wunsch', 'Preis, Link, Größe …', 'Wunschdatum'], birthday: ['Name', 'Notiz, Geschenkidee …', 'Geburtsdatum'] };
+const PIN = { gift: ['Geschenkidee', 'Für wen? Preis, Link …', 'Bis wann (z. B. Anlass)'], wish: ['Mein Wunsch', 'Preis, Link, Größe …', 'Wunschdatum'] };
 function pinTab(kind) {
   pinKind = kind;
   document.querySelectorAll('[data-pin]').forEach(b => b.className = b.dataset.pin === kind ? '' : 'ghost');
@@ -788,25 +786,15 @@ function pinTab(kind) {
   if (kind === 'voucher') return;
   const [name, note, date] = PIN[kind];
   $('kname').placeholder = name; $('knote').placeholder = note; $('kdayLabel').firstChild.textContent = date;
-  $('kday').required = kind === 'birthday';
   $('ksecret').checked = kind === 'gift';
   renderPins();
 }
-// nächster Geburtstag ab heute
-function nextBirthday(day) {
-  const [y, m, d] = day.split('-').map(Number), now = new Date();
-  let next = new Date(now.getFullYear(), m - 1, d);
-  if (iso(next) < iso(now)) next = new Date(now.getFullYear() + 1, m - 1, d);
-  return { date: iso(next), age: next.getFullYear() - y };
-}
-const birthdaysOn = key => pins.filter(p => p.kind === 'birthday' && p.day?.slice(5) === key.slice(5));
 function renderPins() {
   const list = pins.filter(p => p.kind === pinKind);
-  if (pinKind === 'birthday') list.sort((a, b) => nextBirthday(a.day).date.localeCompare(nextBirthday(b.day).date));
+  list.sort((a, b) => $('psort').value === 'name' ? a.title.localeCompare(b.title, 'de') : (a.day || '9999').localeCompare(b.day || '9999'));
   const card = p => {
     const c = el('div', '', 'card' + (p.done ? ' cooked' : '')), row = el('div', '', 'act voucher'), info = el('div'), x = el('button', '✕', 'ghost');
-    const b = p.kind === 'birthday' && nextBirthday(p.day);
-    info.append(el('strong', p.title + (p.secret ? ' 🔒' : '')), el('small', [b ? de(b.date + 'T12:00') + ' · wird ' + b.age : p.day ? new Date(p.day + 'T12:00').toLocaleDateString('de-DE') : '', p.note].filter(Boolean).join(' · ')));
+    info.append(el('strong', p.title + (p.secret ? ' 🔒' : '')), el('small', [p.day ? new Date(p.day + 'T12:00').toLocaleDateString('de-DE') : '', p.note].filter(Boolean).join(' · ')));
     if (p.image) { const img = el('img', '', 'thumb'); img.src = p.image; img.alt = p.title; img.onclick = () => { $('bigPic').src = p.image; $('picture').showModal(); }; row.append(img); }
     row.append(info);
     if (p.kind !== 'birthday') {
@@ -829,9 +817,6 @@ async function loadPins() {
   if (error) { $('pins').replaceChildren(el('div', 'Noch nicht eingerichtet (15_pinnwand.sql).', 'card')); return; }
   pins = data;
   if (pinKind !== 'voucher') renderPins();
-  const limit = iso(addDays(new Date(), 30));
-  $('bsummary').replaceChildren(...pins.filter(p => p.kind === 'birthday' && nextBirthday(p.day).date <= limit).sort((a, b) => nextBirthday(a.day).date.localeCompare(nextBirthday(b.day).date)).map(p => el('div', '🎂 ' + p.title + ' · ' + de(nextBirthday(p.day).date + 'T12:00'))));
-  renderCalendar(); renderHome();
 }
 async function allDone() {
   const data = [];
@@ -843,14 +828,15 @@ async function allDone() {
   }
 }
 async function loadTasks() {
-  const [t, c, l] = await Promise.all([
+  const [t, c, l, mine] = await Promise.all([
     db.from('tasks').select('*').neq('status', 'archived').order('next_due_date'),
     allDone(),
-    db.from('dashboard_layouts').select('layout')
+    db.from('dashboard_layouts').select('layout'),
+    db.from('user_layouts').select('layout')
   ]);
   if (fail(t.error || c.error || l.error)) return false;
   tasks = t.data; done = c.data;
-  const saved = l.data[0]?.layout || [];
+  const saved = mine.data?.[0]?.layout || l.data[0]?.layout || [];
   if (saved.length) {
     const fresh = layout.filter(x => !saved.some(y => y.id === x.id));
     const dash = ['vouchers', 'hints', 'chart', 'activity'], list = [...fresh.filter(x => FIXED[x.id] && x.id !== 'light' && x.id !== 'vouchers'), ...saved.filter(x => BLOCKS[x.id])];
@@ -1230,6 +1216,7 @@ $('mealDialog').firstElementChild.onsubmit = async e => {
 async function loadNote() {
   const { data } = await db.from('household_settings').select('*').single();
   if (data && document.activeElement !== $('note')) { $('note').value = data.note || ''; $('noteSave').hidden = true; }
+  if (data) $('noteMini').replaceChildren(el('small', '📌 Notiz für alle'), el('div', data.note?.trim() || 'Keine Notiz'));
 }
 $('note').oninput = () => { $('noteSave').hidden = false; };
 $('ephoto').onchange = async () => {
@@ -1257,6 +1244,22 @@ $('pinAdd').onsubmit = async e => {
   } catch (err) { fail(err); }
 };
 pinTab('voucher');
+let editVoucher;
+$('noteMini').onclick = () => go('pins');
+$('vephoto').onchange = () => { $('vestate').textContent = $('vephoto').files[0] ? 'Neues Foto ausgewählt ✓' : ''; };
+$('vedit').firstElementChild.onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const file = $('vephoto').files[0];
+    const { error } = await db.from('vouchers').update({ name: $('vename').value.trim(), note: $('venote').value.trim(), expires: $('vedate').value || null, ...(file ? { image: await shrink(file, 1100) } : {}) }).eq('id', editVoucher.id);
+    if (fail(error)) return;
+    $('vedit').close(); loadVouchers();
+  } catch (err) { fail(err); }
+};
+for (const [id, again] of [['tsort', () => renderList()], ['msort', () => renderMeals()], ['ssort', () => renderShop()], ['vsort', () => loadVouchers()], ['psort', () => renderPins()]]) {
+  try { const v = localStorage.getItem(id); if (v) $(id).value = v; } catch {}
+  $(id).onchange = () => { try { localStorage.setItem(id, $(id).value); } catch {} again(); };
+}
 $('vphoto').onchange = () => { $('vstate').textContent = $('vphoto').files[0] ? 'Foto ausgewählt ✓' : ''; };
 $('vadd').onsubmit = async e => {
   e.preventDefault();
@@ -1309,7 +1312,7 @@ $('notePush').onclick = async () => {
 };
 $('noteSave').onclick = async () => {
   const { error } = await db.from('household_settings').update({ note: $('note').value }).eq('household_id', me.household_id);
-  if (!fail(error)) $('noteSave').hidden = true;
+  if (!fail(error)) { $('noteSave').hidden = true; loadNote(); }
 };
 $('new').onclick = () => openEdit(null);
 $('edit').firstElementChild.onsubmit = async e => {

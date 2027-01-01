@@ -8,7 +8,7 @@
 <title>Haushalt</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
 <main>
@@ -38,10 +38,10 @@
       <p class="sub" id="house"></p>
       <h1 id="hello"></h1>
       <p class="sub" id="date"></p>
-      <div class="card"><strong>📌 Notiz für alle</strong><textarea id="note" rows="3" maxlength="2000" placeholder="Hier kann jeder etwas hinterlassen"></textarea><button id="noteSave" hidden>Notiz speichern</button><button class="ghost" id="notePush">🔔 Alle benachrichtigen</button></div>
+      <div class="card" id="noteMini" role="button" tabindex="0"></div>
       <div class="tiles" id="tiles"><div class="card" id="openTile" role="button" tabindex="0"><b id="open"></b>Offen</div><div class="card"><b id="due0"></b>Heute fällig</div><div class="card" id="planTile" role="button" tabindex="0"><b id="planned"></b>Geplant</div><div class="card"><b id="week7"></b>Erledigt (7 Tage)<small id="trend"></small></div></div><button class="ghost" id="openPlan">Woche planen und Urlaub</button><div id="trash"></div><div id="weather"></div><div id="mealsHome"></div><div id="lightHome"></div><div id="voucherHome"><div class="card" id="vcard" role="button" tabindex="0"><strong>📌 Pinnwand</strong><div id="vsummary"></div><div id="bsummary"></div><small>Antippen zum Verwalten</small></div></div><div id="today"></div>
     </section>
-    <section data-tab="tasks" hidden><h1>Aufgaben</h1><button class="ghost" data-go="stats" id="toStats">📊 Statistik</button><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fstate" aria-label="Status"><option value="">Alle</option><option value="late">Offen</option><option value="plan">Geplant</option></select><select id="fcat" aria-label="Kategorie"></select></div><div id="list"></div></section>
+    <section data-tab="tasks" hidden><h1>Aufgaben</h1><button class="ghost" data-go="stats" id="toStats">📊 Statistik</button><button id="new">+ Neue Aufgabe</button><button id="openLib" class="ghost">Vorschläge ansehen</button><input id="search" type="search" placeholder="Suchen"><div class="row"><select id="fwho" aria-label="Person"></select><select id="fstate" aria-label="Status"><option value="">Alle</option><option value="late">Offen</option><option value="plan">Geplant</option></select><select id="fcat" aria-label="Kategorie"></select></div><select id="tsort" class="sort" aria-label="Sortierung"><option value="date">Nach Datum</option><option value="name">Nach Name</option></select><div id="list"></div></section>
     <section data-tab="wetter" hidden><button class="quiet" data-go="home">‹ Zurück</button><div id="sky"></div></section>
     <section data-tab="meals" hidden><h1>Essen</h1>
       <div class="row seg"><button type="button" data-sub="dishes">Gerichte</button><button type="button" data-sub="buy">Einkauf</button><button type="button" data-sub="stock">Vorrat</button></div>
@@ -52,11 +52,11 @@
           <details><summary>Liste einfügen</summary><small>Ein Eintrag pro Zeile</small><textarea id="bulk" rows="6"></textarea><button type="button" id="bulkMeals">Als Gerichte übernehmen</button><button type="button" id="bulkShop" class="ghost">Als Einkaufsliste übernehmen</button></details>
         </details>
         <label class="switch">Gekochte anzeigen<input type="checkbox" role="switch" id="showCooked"></label>
-        <div id="meals"></div>
+        <select id="msort" class="sort" aria-label="Sortierung"><option value="fit">Passende zuerst</option><option value="name">Nach Name</option><option value="date">Nach Kochdatum</option></select><div id="meals"></div>
       </div>
       <div data-pane="buy" hidden>
         <form id="shopAdd" class="entry"><label class="photo wide">📷 Foto aufnehmen oder wählen<input id="sphoto" type="file" accept="image/*" hidden></label><small id="photoName"></small><input id="sname" placeholder="Was fehlt?" maxlength="80" required><button>Hinzufügen</button></form>
-        <div id="shop"></div><button class="quiet" id="shopClear" hidden>Gekaufte entfernen</button>
+        <select id="ssort" class="sort" aria-label="Sortierung"><option value="new">Wie eingetragen</option><option value="name">Nach Name</option></select><div id="shop"></div><button class="quiet" id="shopClear" hidden>Gekaufte entfernen</button>
       </div>
       <div data-pane="stock" hidden>
         <form id="pantryAdd" class="entry"><label class="photo wide">📷 Foto aufnehmen oder wählen (auch zwei)<input id="pphoto" type="file" accept="image/*" multiple hidden></label><small id="pstate"></small><input id="pname" placeholder="Lebensmittel" minlength="2" maxlength="60" required><label>Haltbar bis<input id="pdate" type="date"></label><button>Hinzufügen</button></form>
@@ -65,12 +65,12 @@
       </div>
     </section>
     <section data-tab="pins" hidden><h1>Pinnwand</h1>
-      <div class="row seg"><button type="button" data-pin="voucher">Gutscheine</button><button type="button" data-pin="gift">Geschenke</button><button type="button" data-pin="wish">Wünsche</button><button type="button" data-pin="birthday">Geburtstage</button></div>
-      <div id="voucherPane"><div class="card"><div id="vouchers"></div>
-        <details><summary>＋ Gutschein eintragen</summary><form id="vadd" class="entry"><label class="photo wide">📷 Foto aufnehmen oder wählen<input id="vphoto" type="file" accept="image/*" hidden></label><small id="vstate"></small><input id="vname" placeholder="Gutschein von …" maxlength="80" required><input id="vnote" placeholder="Wert, von wem geschenkt" maxlength="200"><label>Einlösen bis<input id="vdate" type="date"></label><button>Hinzufügen</button></form></details></div></div>
+      <div class="card"><strong>📌 Notiz für alle</strong><textarea id="note" rows="3" maxlength="2000" placeholder="Hier kann jeder etwas hinterlassen"></textarea><button id="noteSave" hidden>Notiz speichern</button><button class="ghost" id="notePush">🔔 Alle benachrichtigen</button></div>
+      <div class="row seg"><button type="button" data-pin="voucher">Gutscheine</button><button type="button" data-pin="gift">Geschenkideen</button><button type="button" data-pin="wish">Wunschliste</button></div>
+      <div id="voucherPane"><div class="card"><details><summary>＋ Gutschein eintragen</summary><form id="vadd" class="entry"><label class="photo wide">📷 Foto aufnehmen oder wählen<input id="vphoto" type="file" accept="image/*" hidden></label><small id="vstate"></small><input id="vname" placeholder="Gutschein von …" maxlength="80" required><input id="vnote" placeholder="Wert, von wem geschenkt" maxlength="200"><label>Einlösen bis<input id="vdate" type="date"></label><button>Hinzufügen</button></form></details><select id="vsort" class="sort" aria-label="Sortierung"><option value="date">Nach Datum</option><option value="name">Nach Name</option></select><div id="vouchers"></div></div></div>
       <div id="pinPane" hidden>
         <details class="card acc"><summary id="pinAddTitle">＋ Eintragen</summary><form id="pinAdd" class="entry"><label class="photo wide">📷 Foto aufnehmen oder wählen<input id="kphoto" type="file" accept="image/*" hidden></label><small id="kstate"></small><input id="kname" maxlength="80" required><input id="knote" maxlength="200"><label id="kdayLabel">Datum<input id="kday" type="date"></label><label class="row"><input id="ksecret" type="checkbox"><span>Nur für mich sichtbar</span></label><button>Hinzufügen</button></form></details>
-        <div id="pins"></div>
+        <select id="psort" class="sort" aria-label="Sortierung"><option value="date">Nach Datum</option><option value="name">Nach Name</option></select><div id="pins"></div>
       </div>
     </section>
     <section data-tab="plan" hidden><h1>Planung</h1><button class="quiet" data-go="home">‹ Zurück</button>
@@ -89,7 +89,7 @@
     <section data-tab="ai" hidden><h1>KI-Assistent</h1><div id="chat"><div class="card">Frag zum Beispiel: „Was steht diese Woche an?“</div></div><form id="ask" class="row"><input id="q" placeholder="Deine Frage" maxlength="1000" required><button id="send">➤</button></form></section>
     <section data-tab="settings" hidden>
       <h1>Mehr</h1>
-      <details class="card acc"><summary>🧩 Übersicht anpassen</summary><small>Gilt für euch beide</small><div id="layout"></div></details>
+      <details class="card acc"><summary>🧩 Übersicht anpassen</summary><small>Nur für dich</small><div id="layout"></div></details>
       <details class="card acc"><summary>🔔 Benachrichtigungen</summary><small id="pushState"></small>
         <label class="row"><input type="checkbox" data-pref="trash"><span>Müll am Vorabend (18 Uhr)</span></label>
         <label class="row"><input type="checkbox" data-pref="due"><span>Heute fällige Aufgaben (8 Uhr)</span></label>
@@ -101,7 +101,7 @@
         <div id="tlist"></div></details>
       <details class="card acc"><summary>🌦️ Wetterwarnung ab</summary><form id="limits"><label>Regen in 24 Stunden (mm)<input id="rain" type="number" min="1" required></label><label>Böen (km/h)<input id="gust" type="number" min="10" required></label><button>Speichern</button></form></details>
       <details class="card acc"><summary>👤 Konto</summary><div id="members"></div><button id="rename">Namen ändern</button><button id="pwOpen">Passwort ändern</button><button id="logout" class="quiet">Abmelden</button></details>
-      <p class="sub">Version 1.6</p>
+      <p class="sub">Version 1.7</p>
     </section>
     <nav>
       <button data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>Übersicht</button>
@@ -164,6 +164,7 @@
 </form></dialog>
 <dialog id="picture"><img id="bigPic" alt="Foto zum Einkauf"><button type="button" data-close>Schließen</button></dialog>
 <dialog id="recipe"><div id="pages"></div><button type="button" data-close>Schließen</button></dialog>
+<dialog id="vedit"><form class="entry"><h2>Gutschein bearbeiten</h2><label class="photo wide">📷 Neues Foto<input id="vephoto" type="file" accept="image/*" hidden></label><small id="vestate"></small><input id="vename" maxlength="80" required><input id="venote" maxlength="200" placeholder="Wert, von wem geschenkt"><label>Einlösen bis<input id="vedate" type="date"></label><button>Speichern</button><button type="button" class="quiet" data-close>Abbrechen</button></form></dialog>
 <div id="toast" hidden><span>Als erledigt gespeichert</span><button id="undo">Zurücknehmen</button><button id="hideToast" aria-label="Schließen">✕</button></div>
 <dialog id="suggest"><form>
 <h2>Nächster Termin</h2>
@@ -175,6 +176,6 @@
 </main>
 <script>addEventListener('error', e => { const m = document.getElementById('msg'); if (m && e.message) m.textContent = 'Fehler beim Laden: ' + e.message; });</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>
