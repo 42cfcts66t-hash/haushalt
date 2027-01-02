@@ -162,8 +162,16 @@ async function loadLight() {
   try {
     const { devices } = await govee({});
     if (!devices?.length) throw new Error('Noch nicht eingerichtet (GOVEE_KEY und Funktion aktualisieren).');
-    for (const d of devices) {
-      const send = async (what, value) => { note.textContent = 'Sende …'; try { await govee({ device: d.device, sku: d.sku, what, value }); note.textContent = ''; } catch (e) { note.textContent = e.message; } };
+    // Gruppen aus der Govee-App auslassen, sonst würde doppelt geschaltet
+    const lamps = devices.filter(d => /^H/i.test(d.sku));
+    const targets = lamps.length > 1 ? [{ name: 'Alle Lampen (' + lamps.length + ')', all: lamps }] : (lamps.length ? lamps : devices).map(d => ({ name: d.name, all: [d] }));
+    for (const d of targets) {
+      const send = async (what, value) => {
+        note.textContent = 'Sende …';
+        const results = await Promise.allSettled(d.all.map(l => govee({ device: l.device, sku: l.sku, what, value })));
+        const bad = results.findIndex(r => r.status === 'rejected');
+        note.textContent = bad < 0 ? '' : d.all[bad].name + ': ' + results[bad].reason.message;
+      };
       const row = el('div', '', 'row'), on = el('button', 'An'), off = el('button', 'Aus', 'ghost'), dim = el('input'), colors = el('div', '', 'row');
       on.onclick = () => send('power', 1); off.onclick = () => send('power', 0);
       dim.type = 'range'; dim.min = 1; dim.max = 100; dim.value = 60; dim.setAttribute('aria-label', 'Helligkeit'); dim.onchange = () => send('brightness', Number(dim.value));
