@@ -168,9 +168,10 @@ async function loadLight() {
     for (const d of targets) {
       const send = async (what, value) => {
         note.textContent = 'Sende …';
-        const results = await Promise.allSettled(d.all.map(l => govee({ device: l.device, sku: l.sku, what, value })));
+        const need = { power: 'powerSwitch', brightness: 'brightness', color: 'colorRgb' }[what];
+        const results = await Promise.allSettled(d.all.map(l => l.can && !l.can.includes(need) ? Promise.reject(new Error('Lampe meldet diese Funktion nicht. Sie kann: ' + l.can.join(', '))) : govee({ device: l.device, sku: l.sku, what, value })));
         const bad = results.findIndex(r => r.status === 'rejected');
-        note.textContent = bad < 0 ? '' : d.all[bad].name + ': ' + results[bad].reason.message;
+        note.textContent = bad < 0 ? 'Gesendet ✓' : d.all[bad].name + ': ' + results[bad].reason.message;
       };
       const row = el('div', '', 'row'), on = el('button', 'An'), off = el('button', 'Aus', 'ghost'), dim = el('input'), colors = el('div', '', 'row');
       on.onclick = () => send('power', 1); off.onclick = () => send('power', 0);
